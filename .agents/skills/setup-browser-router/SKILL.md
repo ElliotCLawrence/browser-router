@@ -20,9 +20,10 @@ Follow this workflow whenever a user wants `browser-router` installed and config
    - Source-app rules (e.g., `slack`, `ms-teams`, `outlook`) and/or domain wildcards (e.g., `*.atlassian.net`).
    - Any compound rules combining source app + domain/URL pattern.
 
-3. **Install the binary to `%LOCALAPPDATA%\BrowserRouter`**
-   - Prefer downloading `browser-router.exe` from the latest GitHub Release (`https://github.com/ElliotCLawrence/browser-router/releases/latest`), or build from source (`cargo test --locked && cargo build --release --locked`) and copy `target\release\browser-router.exe`.
+3. **Install the binaries to `%LOCALAPPDATA%\BrowserRouter`**
+   - Prefer downloading `browser-router-windows-x86_64.zip` (both `browser-router.exe` and `browser-router-gui.exe`) from the latest GitHub Release (`https://github.com/ElliotCLawrence/browser-router/releases/latest`), or build from source (`cargo test --workspace --locked && cargo build --workspace --release --locked`) and copy both `target\release\browser-router.exe` and `target\release\browser-router-gui.exe`.
    - Never register the executable from a temporary folder, Downloads, or `target\release`.
+   - Optionally create a Start Menu shortcut at `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Browser Router.lnk` pointing to `%LOCALAPPDATA%\BrowserRouter\browser-router-gui.exe` (see [AGENTS.md](../../../AGENTS.md) for the PowerShell snippet).
 
 4. **Write and verify `rules.json`**
    - Create `%LOCALAPPDATA%\BrowserRouter\rules.json` using the detected executable paths, exact Chrome `--profile-directory` values, and `"log_file": "browser-router.log"` (temporarily enabled for verification).
@@ -35,5 +36,5 @@ Follow this workflow whenever a user wants `browser-router` installed and config
 
 6. **Verify real link clicks and offer cleanup**
    - Ask the user to click a link from each configured app to confirm the target browser/profile window receives a new tab.
-   - If a rule misses, inspect `%LOCALAPPDATA%\BrowserRouter\browser-router.log` (`fg`, `parent`, `title`, `rule`) and adjust `rules.json` (changes take effect immediately, no rebuild needed).
-   - Offer to set `"log_file": null` once verified.
+   - If a rule misses, inspect `%LOCALAPPDATA%\BrowserRouter\browser-router.log` (or the **Recent Clicks** tab in `browser-router-gui.exe`) for `fg`, `parent`, `title`, and `rule`, and adjust `rules.json` directly or via the GUI (changes take effect immediately, no rebuild needed).
+   - Offer to set `"log_file": null` once verified, and note that `browser-router-gui.exe` only needs to be opened when changing rules.

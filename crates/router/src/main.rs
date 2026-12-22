@@ -1,10 +1,6 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 
-mod config;
-mod matcher;
-mod registry;
-mod source;
-
+use browser_router_core::{config, matcher, registry, source};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -52,8 +48,8 @@ fn utc_timestamp() -> String {
     format!("{year:04}-{m:02}-{d:02}T{hour:02}:{minute:02}:{second:02}Z")
 }
 
-fn append_log(log_file: &str, message: &str) {
-    let path = config::resolve_log_path(log_file);
+fn append_log(log_file: &str, config_path: &Path, message: &str) {
+    let path = config::resolve_log_path_for_config(log_file, Some(config_path));
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
         let _ = fs::create_dir_all(parent);
     }
@@ -112,9 +108,7 @@ fn run_register(args: &[String]) -> Result<(), String> {
     println!("  and set it as the default for HTTP and HTTPS.");
 
     if open_settings {
-        let _ = Command::new("explorer.exe")
-            .arg("ms-settings:defaultapps")
-            .spawn();
+        let _ = registry::open_default_apps_settings();
     }
     Ok(())
 }
@@ -283,6 +277,7 @@ fn run_route_url(args: &[String]) -> Result<(), String> {
     if let Some(ref log_file) = cfg.log_file {
         append_log(
             log_file,
+            &cfg_path,
             &format!(
                 "rule=\"{}\" fg=\"{}\" parent=\"{}\" title=\"{}\" url=\"{}\" exec=\"{}\" args={:?}",
                 resolved.matched_rule,
@@ -305,7 +300,7 @@ fn run_route_url(args: &[String]) -> Result<(), String> {
                 resolved.executable, url
             );
             if let Some(ref log_file) = cfg.log_file {
-                append_log(log_file, &format!("ERROR {msg}"));
+                append_log(log_file, &cfg_path, &format!("ERROR {msg}"));
             }
             msg
         })?;

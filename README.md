@@ -7,7 +7,7 @@ A lightweight, native Windows browser router CLI written in Rust. Set it as your
 - **No admin rights required:** Registers cleanly under `HKEY_CURRENT_USER` so it appears in Windows Default Apps.
 - **Compound rules:** Match source apps (e.g. `slack`), window titles, domains (e.g. `*.atlassian.net`), and full URLs individually or combined with AND logic.
 - **Profile & CLI flag support:** Pass flags like Chrome's `--profile-directory=Profile 1` or `--app={url}`.
-- **Tiny single binary:** ~520 KB release executable with no runtime dependencies.
+- **Tiny router binary:** ~520 KB release executable (`browser-router.exe`) with zero GUI overhead on link clicks, plus an optional native `egui` configuration GUI (`browser-router-gui.exe`).
 
 ## Quick Start
 
@@ -21,8 +21,8 @@ This repository includes [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md), and an 
 
 ### Option B: Download a Release
 
-1. Download `browser-router-windows-x86_64.zip` (or `browser-router.exe` + `rules.example.json`) from [Releases](https://github.com/ElliotCLawrence/browser-router/releases).
-2. Extract to a permanent folder such as `%LOCALAPPDATA%\BrowserRouter` and rename `rules.example.json` to `rules.json`.
+1. Download `browser-router-windows-x86_64.zip` (includes `browser-router.exe`, `browser-router-gui.exe`, and `rules.example.json`) from [Releases](https://github.com/ElliotCLawrence/browser-router/releases).
+2. Extract to a permanent folder such as `%LOCALAPPDATA%\BrowserRouter` and rename `rules.example.json` to `rules.json` (or launch `browser-router-gui.exe` to generate it automatically).
 
 ### Option C: Build from Source
 
@@ -31,14 +31,25 @@ Requires Rust (with MSVC build tools on Windows):
 ```powershell
 git clone https://github.com/ElliotCLawrence/browser-router.git
 cd browser-router
-cargo test --locked
-cargo build --release --locked
+cargo test --workspace --locked
+cargo build --workspace --release --locked
 
 $dest = "$env:LOCALAPPDATA\BrowserRouter"
 New-Item -ItemType Directory -Force -Path $dest | Out-Null
 Copy-Item .\target\release\browser-router.exe $dest
+Copy-Item .\target\release\browser-router-gui.exe $dest
 Copy-Item .\rules.example.json "$dest\rules.json"
 ```
+
+## Configuration GUI (`browser-router-gui.exe`)
+
+Launch `browser-router-gui.exe` (optionally with `--config <path>`) to manage everything visually without editing JSON by hand:
+
+- **Rules:** Reorder priority (`↑` / `↓`), edit compound rules, pick the fallback default browser, duplicate, or delete.
+- **Browsers & Profiles:** Auto-detects Chrome, Edge, Brave, and Firefox installs—including individual Chrome/Edge/Brave profile directories from `Local State`—with 1-click add.
+- **Test Rules:** Live dry-run evaluator against your in-memory rules (including unsaved edits).
+- **Recent Clicks:** View parsed `browser-router.log` entries and create a rule from any source app or domain in one click.
+- **Setup & Registration:** Inspect HKCU registration status, register/unregister `browser-router.exe`, and open Windows Default Apps.
 
 ## Register as a Windows Browser
 

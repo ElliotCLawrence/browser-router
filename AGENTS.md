@@ -39,16 +39,28 @@ Confirm:
 - Whether they want compound rules (e.g., *only* `*.atlassian.net` links from `slack` → work Chrome).
 
 ### 1.3 Install to a Permanent Folder
-Install the binary to **`%LOCALAPPDATA%\BrowserRouter`**. Never leave the registered `.exe` inside a temporary folder, Downloads, or `target\release`.
+Install the binaries to **`%LOCALAPPDATA%\BrowserRouter`**. Never leave the registered `.exe` inside a temporary folder, Downloads, or `target\release`.
 
-- **Preferred (no Rust required):** Download `browser-router.exe` from the latest GitHub Release (`https://github.com/ElliotCLawrence/browser-router/releases/latest`) into `%LOCALAPPDATA%\BrowserRouter\browser-router.exe`. Optionally verify against `SHA256SUMS.txt`.
+- **Preferred (no Rust required):** Download `browser-router-windows-x86_64.zip` (or both `browser-router.exe` and `browser-router-gui.exe`) from the latest GitHub Release (`https://github.com/ElliotCLawrence/browser-router/releases/latest`) into `%LOCALAPPDATA%\BrowserRouter`. Optionally verify against `SHA256SUMS.txt`.
 - **From source (if Rust is installed or user prefers building locally):**
   ```powershell
-  cargo test --locked
-  cargo build --release --locked
+  cargo test --workspace --locked
+  cargo build --workspace --release --locked
   $dest = "$env:LOCALAPPDATA\BrowserRouter"
   New-Item -ItemType Directory -Force -Path $dest | Out-Null
   Copy-Item .\target\release\browser-router.exe $dest -Force
+  Copy-Item .\target\release\browser-router-gui.exe $dest -Force
+  ```
+- **Optional Start Menu shortcut (recommended for the GUI):** Create a shortcut so the user can open `browser-router-gui.exe` anytime to tweak rules without running anything in the background:
+  ```powershell
+  $dest = "$env:LOCALAPPDATA\BrowserRouter"
+  $shortcutPath = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Browser Router.lnk"
+  $wshell = New-Object -ComObject WScript.Shell
+  $shortcut = $wshell.CreateShortcut($shortcutPath)
+  $shortcut.TargetPath = "$dest\browser-router-gui.exe"
+  $shortcut.WorkingDirectory = $dest
+  $shortcut.Description = "Configure Browser Router rules, browsers, and profiles"
+  $shortcut.Save()
   ```
 
 ### 1.4 Create & Validate `rules.json`
@@ -80,28 +92,34 @@ Then ask the user to complete the **one manual Windows step**: in **Settings →
 
 ### 1.6 Verify End-to-End & Optional Cleanup
 - Ask the user to click a link from each relevant source app (e.g., Slack → expected browser/profile tab, another app → fallback default browser).
-- If a rule does not match as expected, inspect `%LOCALAPPDATA%\BrowserRouter\browser-router.log` for the recorded `fg`, `parent`, `title`, and `rule`, then adjust `rules.json` (no rebuild or re-registration required).
+- If a rule does not match as expected, inspect `%LOCALAPPDATA%\BrowserRouter\browser-router.log` (or the **Recent Clicks** tab in `browser-router-gui.exe`) for the recorded `fg`, `parent`, `title`, and `rule`, then adjust `rules.json` directly or via the GUI (no rebuild or re-registration required).
+- Remind the user that `browser-router-gui.exe` does **not** run in the background—they only need to open it from the Start Menu (**Browser Router**) whenever they want to edit rules, test URLs, or check logs.
 - Once everything works, offer to set `"log_file": null` (or remove the key) in `rules.json` to disable logging.
 
 ---
 
 ## 2. Development & Architecture
 
-### Module Layout
-- `src/main.rs` — CLI dispatch, console attachment for interactive flags, UTC timestamp logging, browser process spawn.
-- `src/source.rs` — Foreground window process/title detection (`GetForegroundWindow`, `QueryFullProcessImageNameW`) and ancestor chain walk skipping Windows shell brokers (`explorer.exe`, `runtimebroker.exe`, etc.).
-- `src/matcher.rs` — Case-insensitive iterative wildcard matcher (`*`, `?`), `http`/`https` validation, compound AND rule evaluation, unit tests.
-- `src/config.rs` — `rules.json` schema, discovery (`--config`, exe dir, `%APPDATA%\BrowserRouter\rules.json`), validation, `{url}` placeholder handling.
-- `src/registry.rs` — `HKEY_CURRENT_USER` registration/unregistration (`BrowserRouterURL`, `StartMenuInternet\BrowserRouter`, `RegisteredApplications`) and `SHChangeNotify`.
+### Workspace Layout
+- `crates/core` (`browser-router-core`) — Shared library:
+  - `src/config.rs` — `rules.json` schema, discovery, load/save, validation, `{url}` placeholder handling.
+  - `src/source.rs` — Foreground window process/title detection (`GetForegroundWindow`, `QueryFullProcessImageNameW`) and ancestor chain walk skipping Windows shell brokers (`explorer.exe`, `runtimebroker.exe`, etc.).
+  - `src/matcher.rs` — Case-insensitive iterative wildcard matcher (`*`, `?`), `http`/`https` validation, compound AND rule evaluation, unit tests.
+  - `src/registry.rs` — `HKEY_CURRENT_USER` registration/unregistration (`BrowserRouterURL`, `StartMenuInternet\BrowserRouter`, `RegisteredApplications`) and `SHChangeNotify`.
+  - `src/browsers.rs` — Installed browser and Chromium `Local State` / Firefox `profiles.ini` auto-detection.
+  - `src/log_parser.rs` — Parser and reader for `browser-router.log` entries.
+- `crates/router` (`browser-router`) — Lightweight CLI router binary (~520 KB, zero GUI deps) with console attachment for interactive flags.
+- `crates/gui` (`browser-router-gui`) — Native `egui`/`eframe` configuration GUI (Rules, Browsers & Profiles, Test Rules, Recent Clicks, Setup & Registration).
 
 ### Build & Test Commands
 ```powershell
-cargo test --locked
-cargo build --release --locked
+cargo test --workspace --locked
+cargo build --workspace --release --locked
 ```
 
 ### Invariants & Guardrails
-- Keep `#![cfg_attr(not(test), windows_subsystem = "windows")]` in `src/main.rs` so link clicks never flash a console window or steal foreground focus before source detection.
+- Keep `#![cfg_attr(not(test), windows_subsystem = "windows")]` in both `crates/router/src/main.rs` and `crates/gui/src/main.rs` so link clicks never flash a console window or steal foreground focus before source detection.
+- Keep GUI dependencies strictly inside `crates/gui` so `browser-router.exe` stays tiny and instant on every link click.
 - Always call `source::detect_source()` **before** reading config files or doing disk I/O in normal URL routing mode.
 - Keep strict `http`/`https` scheme validation in `matcher::validate_http_url` to prevent CLI flag injection.
 - Never commit personal `rules.json` files or `*.log` files (both are gitignored).

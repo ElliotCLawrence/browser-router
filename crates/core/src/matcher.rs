@@ -140,10 +140,10 @@ pub fn route(
 mod tests {
     use super::*;
     use crate::config::{BrowserDef, BrowserTarget};
-    use std::collections::HashMap;
+    use std::collections::BTreeMap;
 
     fn sample_config(rules: Vec<Rule>) -> Config {
-        let mut browsers = HashMap::new();
+        let mut browsers = BTreeMap::new();
         browsers.insert(
             "chrome".to_string(),
             BrowserDef {

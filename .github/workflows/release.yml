@@ -15,16 +15,17 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - name: Run tests
-        run: cargo test --locked
-      - name: Build release binary
-        run: cargo build --release --locked
+        run: cargo test --workspace --locked
+      - name: Build release binaries
+        run: cargo build --workspace --release --locked
       - name: Package release artifacts
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist, stage | Out-Null
           Copy-Item target/release/browser-router.exe dist/browser-router.exe
+          Copy-Item target/release/browser-router-gui.exe dist/browser-router-gui.exe
           Copy-Item rules.example.json dist/rules.example.json
-          Copy-Item target/release/browser-router.exe, rules.example.json, README.md, LICENSE stage/
+          Copy-Item target/release/browser-router.exe, target/release/browser-router-gui.exe, rules.example.json, README.md, LICENSE stage/
           Compress-Archive -Path stage/* -DestinationPath dist/browser-router-windows-x86_64.zip -Force
           Get-ChildItem dist/ | Sort-Object Name | ForEach-Object {
             $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
@@ -37,6 +38,7 @@ jobs:
         run: |
           gh release create "${{ github.ref_name }}" `
             dist/browser-router.exe `
+            dist/browser-router-gui.exe `
             dist/browser-router-windows-x86_64.zip `
             dist/rules.example.json `
             dist/SHA256SUMS.txt `

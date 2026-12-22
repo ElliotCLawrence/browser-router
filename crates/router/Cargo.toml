@@ -1,0 +1,17 @@
+[package]
+name = "browser-router"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Lightweight Windows browser router CLI that routes HTTP/HTTPS links by source app and URL rules."
+
+[[bin]]
+name = "browser-router"
+path = "src/main.rs"
+
+[dependencies]
+browser-router-core = { path = "../core" }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_System_Console"] }

@@ -1,24 +1,29 @@
+use std::path::Path;
+
 const APP_NAME: &str = "BrowserRouter";
 const DISPLAY_NAME: &str = "Browser Router";
 const APP_DESCRIPTION: &str = "Routes HTTP/HTTPS links by source application and URL rules.";
 const PROG_ID: &str = "BrowserRouterURL";
 
-fn clean_exe_path() -> Result<String, String> {
-    let exe = std::env::current_exe()
-        .map_err(|e| format!("Failed to determine current executable path: {e}"))?;
-    let s = exe
+fn clean_path(path: &Path) -> Result<String, String> {
+    let resolved = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let s = resolved
         .to_str()
         .ok_or_else(|| "Executable path contains non-UTF-8 characters".to_string())?;
     Ok(s.strip_prefix(r"\\?\").unwrap_or(s).to_string())
 }
 
 #[cfg(windows)]
-pub fn register() -> Result<String, String> {
+pub fn register_exe(exe: &Path) -> Result<String, String> {
     use windows_sys::Win32::UI::Shell::{SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_IDLIST};
     use winreg::enums::HKEY_CURRENT_USER;
     use winreg::RegKey;
 
-    let exe_path = clean_exe_path()?;
+    if !exe.exists() {
+        return Err(format!("Executable not found: {}", exe.display()));
+    }
+
+    let exe_path = clean_path(exe)?;
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     let icon_value = format!("\"{exe_path}\",0");
     let open_command = format!("\"{exe_path}\" \"%1\"");
@@ -115,6 +120,34 @@ pub fn register() -> Result<String, String> {
 }
 
 #[cfg(windows)]
+pub fn register() -> Result<String, String> {
+    let exe = std::env::current_exe()
+        .map_err(|e| format!("Failed to determine current executable path: {e}"))?;
+    register_exe(&exe)
+}
+
+#[cfg(windows)]
+pub fn registered_command() -> Option<String> {
+    use winreg::enums::HKEY_CURRENT_USER;
+    use winreg::RegKey;
+
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let key = hkcu
+        .open_subkey(format!(r"Software\Classes\{PROG_ID}\shell\open\command"))
+        .ok()?;
+    key.get_value::<String, _>("").ok()
+}
+
+#[cfg(windows)]
+pub fn open_default_apps_settings() -> Result<(), String> {
+    std::process::Command::new("explorer.exe")
+        .arg("ms-settings:defaultapps")
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("Failed to open Windows Default Apps settings: {e}"))
+}
+
+#[cfg(windows)]
 pub fn unregister() -> Result<(), String> {
     use std::io::ErrorKind;
     use windows_sys::Win32::UI::Shell::{SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_IDLIST};
@@ -161,8 +194,23 @@ pub fn unregister() -> Result<(), String> {
 }
 
 #[cfg(not(windows))]
+pub fn register_exe(exe: &Path) -> Result<String, String> {
+    let _ = clean_path(exe);
+    Err("Windows-only operation".to_string())
+}
+
+#[cfg(not(windows))]
 pub fn register() -> Result<String, String> {
-    let _ = clean_exe_path();
+    Err("Windows-only operation".to_string())
+}
+
+#[cfg(not(windows))]
+pub fn registered_command() -> Option<String> {
+    None
+}
+
+#[cfg(not(windows))]
+pub fn open_default_apps_settings() -> Result<(), String> {
     Err("Windows-only operation".to_string())
 }
 

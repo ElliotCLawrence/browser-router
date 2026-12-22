@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -9,19 +9,19 @@ pub struct Config {
     pub log_file: Option<String>,
     pub default: BrowserTarget,
     #[serde(default)]
-    pub browsers: HashMap<String, BrowserDef>,
+    pub browsers: BTreeMap<String, BrowserDef>,
     #[serde(default)]
     pub rules: Vec<Rule>,
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub struct BrowserDef {
     pub executable: String,
     #[serde(default)]
     pub args: Vec<String>,
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(untagged)]
 pub enum BrowserTarget {
     Named(String),
@@ -82,7 +82,7 @@ impl Config {
         Ok(())
     }
 
-    fn lookup_target<'a>(&'a self, target: &'a BrowserTarget) -> Result<&'a BrowserDef, String> {
+    pub fn lookup_target<'a>(&'a self, target: &'a BrowserTarget) -> Result<&'a BrowserDef, String> {
         let def = match target {
             BrowserTarget::Named(name) => self
                 .browsers
@@ -139,6 +139,11 @@ pub fn exe_dir() -> Result<PathBuf, String> {
         .ok_or_else(|| "Failed to determine executable directory".to_string())
 }
 
+pub fn default_install_dir() -> Option<PathBuf> {
+    std::env::var_os("LOCALAPPDATA")
+        .map(|local| PathBuf::from(local).join("BrowserRouter"))
+}
+
 pub fn resolve_config_path(explicit: Option<&Path>) -> Result<PathBuf, String> {
     if let Some(path) = explicit {
         return if path.exists() {
@@ -156,6 +161,14 @@ pub fn resolve_config_path(explicit: Option<&Path>) -> Result<PathBuf, String> {
             return Ok(beside_exe);
         }
         checked.push(beside_exe);
+    }
+
+    if let Some(install_dir) = default_install_dir() {
+        let local_path = install_dir.join("rules.json");
+        if local_path.exists() {
+            return Ok(local_path);
+        }
+        checked.push(local_path);
     }
 
     if let Some(appdata) = std::env::var_os("APPDATA") {
@@ -177,6 +190,41 @@ pub fn resolve_config_path(explicit: Option<&Path>) -> Result<PathBuf, String> {
     ))
 }
 
+pub fn resolve_gui_config_path(explicit: Option<&Path>) -> PathBuf {
+    if let Some(path) = explicit {
+        return path.to_path_buf();
+    }
+
+    if let Ok(dir) = exe_dir() {
+        let beside_exe = dir.join("rules.json");
+        if beside_exe.exists() {
+            return beside_exe;
+        }
+    }
+
+    if let Some(install_dir) = default_install_dir() {
+        let local_path = install_dir.join("rules.json");
+        if local_path.exists() {
+            return local_path;
+        }
+    }
+
+    if let Some(appdata) = std::env::var_os("APPDATA") {
+        let appdata_path = PathBuf::from(appdata).join("BrowserRouter").join("rules.json");
+        if appdata_path.exists() {
+            return appdata_path;
+        }
+    }
+
+    if let Some(install_dir) = default_install_dir() {
+        install_dir.join("rules.json")
+    } else if let Ok(dir) = exe_dir() {
+        dir.join("rules.json")
+    } else {
+        PathBuf::from("rules.json")
+    }
+}
+
 pub fn load_config(path: &Path) -> Result<Config, String> {
     let contents = fs::read_to_string(path)
         .map_err(|e| format!("Failed to read config '{}': {e}", path.display()))?;
@@ -186,15 +234,38 @@ pub fn load_config(path: &Path) -> Result<Config, String> {
     Ok(config)
 }
 
-pub fn resolve_log_path(log_file: &str) -> PathBuf {
+pub fn save_config(path: &Path, config: &Config) -> Result<(), String> {
+    config.validate()?;
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("Failed to create directory '{}': {e}", parent.display()))?;
+    }
+    let mut json = serde_json::to_string_pretty(config)
+        .map_err(|e| format!("Failed to serialize config: {e}"))?;
+    json.push('\n');
+    fs::write(path, json)
+        .map_err(|e| format!("Failed to write config '{}': {e}", path.display()))
+}
+
+pub fn resolve_log_path_for_config(log_file: &str, config_path: Option<&Path>) -> PathBuf {
     let candidate = PathBuf::from(log_file);
     if candidate.is_absolute() {
-        candidate
-    } else if let Ok(dir) = exe_dir() {
-        dir.join(candidate)
-    } else {
-        candidate
+        return candidate;
     }
+    if let Some(dir) = config_path
+        .and_then(|p| p.parent())
+        .filter(|p| !p.as_os_str().is_empty())
+    {
+        return dir.join(candidate);
+    }
+    if let Ok(dir) = exe_dir() {
+        return dir.join(candidate);
+    }
+    candidate
+}
+
+pub fn resolve_log_path(log_file: &str) -> PathBuf {
+    resolve_log_path_for_config(log_file, None)
 }
 
 pub fn default_rules_json() -> &'static str {
@@ -235,4 +306,62 @@ pub fn default_rules_json() -> &'static str {
   ]
 }
 "#
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn save_and_load_config_roundtrip() {
+        let mut browsers = BTreeMap::new();
+        browsers.insert(
+            "chrome".to_string(),
+            BrowserDef {
+                executable: r"C:\Program Files\Google\Chrome\Application\chrome.exe".to_string(),
+                args: vec!["--profile-directory=Default".to_string()],
+            },
+        );
+        let cfg = Config {
+            log_file: Some("browser-router.log".to_string()),
+            default: BrowserTarget::Named("chrome".to_string()),
+            browsers,
+            rules: vec![Rule {
+                name: Some("Test rule".to_string()),
+                sources: vec!["slack".to_string()],
+                window_titles: vec![],
+                domains: vec!["*.atlassian.net".to_string()],
+                urls: vec![],
+                browser: BrowserTarget::Named("chrome".to_string()),
+                extra_args: vec![],
+            }],
+        };
+
+        let tmp = std::env::temp_dir().join(format!(
+            "browser_router_cfg_test_{}.json",
+            std::process::id()
+        ));
+        save_config(&tmp, &cfg).expect("save_config should succeed");
+        let loaded = load_config(&tmp).expect("load_config should succeed");
+        let _ = fs::remove_file(&tmp);
+
+        assert_eq!(loaded.default, cfg.default);
+        assert_eq!(loaded.log_file, cfg.log_file);
+        assert_eq!(loaded.browsers.len(), 1);
+        assert_eq!(loaded.rules.len(), 1);
+        assert_eq!(loaded.rules[0].name.as_deref(), Some("Test rule"));
+    }
+
+    #[test]
+    fn resolve_log_path_prefers_config_dir() {
+        let cfg_path = Path::new(r"C:\SomeDir\rules.json");
+        assert_eq!(
+            resolve_log_path_for_config("browser-router.log", Some(cfg_path)),
+            PathBuf::from(r"C:\SomeDir\browser-router.log")
+        );
+        assert_eq!(
+            resolve_log_path_for_config(r"D:\Logs\router.log", Some(cfg_path)),
+            PathBuf::from(r"D:\Logs\router.log")
+        );
+    }
 }
