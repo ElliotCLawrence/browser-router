@@ -38,6 +38,7 @@ Confirm:
 - Which browser (and profile, if Chrome) should be the **fallback `default`**.
 - Which **source apps** (e.g., `slack`, `ms-teams`, `outlook`, `code`; on macOS bundle IDs like `com.tinyspeck.slackmacgap` also work) and/or **domain wildcards** (e.g., `*.atlassian.net`) should route to which browser/profile.
 - Whether they want compound rules (e.g., *only* `*.atlassian.net` links from `slack` → work Chrome).
+- Remember that rules are evaluated **top-to-bottom (first match wins)**, so place specific domain overrides (e.g., YouTube links → Firefox) *above* broader catch-all source rules (e.g., all Slack links → Chrome).
 
 ### 1.3 Install to a Permanent Folder
 Never leave the registered binary inside a temporary folder, Downloads, or `target/release`.
