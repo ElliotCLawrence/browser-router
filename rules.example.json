@@ -1,0 +1,36 @@
+{
+  "log_file": "browser-router.log",
+  "default": "firefox",
+  "browsers": {
+    "chrome_work": {
+      "executable": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+      "args": ["--profile-directory=Default"]
+    },
+    "firefox": {
+      "executable": "C:\\Program Files\\Mozilla Firefox\\firefox.exe",
+      "args": []
+    },
+    "edge": {
+      "executable": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+      "args": []
+    }
+  },
+  "rules": [
+    {
+      "name": "Slack Atlassian links to Chrome",
+      "sources": ["slack"],
+      "domains": ["*.atlassian.net", "atlassian.net"],
+      "browser": "chrome_work"
+    },
+    {
+      "name": "All Slack links to Chrome",
+      "sources": ["slack"],
+      "browser": "chrome_work"
+    },
+    {
+      "name": "Atlassian links anywhere to Chrome",
+      "domains": ["*.atlassian.net", "atlassian.net"],
+      "browser": "chrome_work"
+    }
+  ]
+}
