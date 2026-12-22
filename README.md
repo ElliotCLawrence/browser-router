@@ -1,71 +1,94 @@
 # Browser Router
 
-A lightweight, native Windows browser router CLI written in Rust. Set it as your default browser for `http`/`https` links and route them based on **source application**, **foreground window title**, **domain wildcards**, and **full URL wildcards**.
+A lightweight, native cross-platform browser router CLI (and optional `egui` configuration GUI) written in Rust for **Windows**, **Linux**, and **macOS**. Set it as your default browser for `http`/`https` links and route them based on **source application**, **foreground window title**, **domain wildcards**, and **full URL wildcards**.
 
 - **Zero background usage:** Runs on demand for a few milliseconds when an external app opens a link, then exits (0 MB RAM / 0% CPU when idle).
-- **No console flash:** Compiled as a Windows GUI subsystem binary so link clicks never flash a terminal window or steal focus before inspecting the source app.
-- **No admin rights required:** Registers cleanly under `HKEY_CURRENT_USER` so it appears in Windows Default Apps.
-- **Compound rules:** Match source apps (e.g. `slack`), window titles, domains (e.g. `*.atlassian.net`), and full URLs individually or combined with AND logic.
+- **No console flash:** Compiled as a Windows GUI subsystem binary on Windows and an `LSUIElement` bundle (`BrowserRouter.app`) on macOS.
+- **No admin/root rights required:** Registers per-user on all three OSes (`HKCU` on Windows, XDG `.desktop` on Linux, `~/Applications/BrowserRouter.app` on macOS).
+- **Compound rules:** Match source apps (e.g. `slack`, or macOS bundle IDs like `com.tinyspeck.slackmacgap`), window titles, domains (e.g. `*.atlassian.net`), and full URLs individually or combined with AND logic.
 - **Profile & CLI flag support:** Pass flags like Chrome's `--profile-directory=Profile 1` or `--app={url}`.
-- **Tiny router binary:** ~520 KB release executable (`browser-router.exe`) with zero GUI overhead on link clicks, plus an optional native `egui` configuration GUI (`browser-router-gui.exe`).
+- **Tiny router binary:** ~530 KB release executable (`browser-router`) with zero GUI overhead on link clicks, plus an optional native `egui` configuration GUI (`browser-router-gui`).
+
+## Platform Support Matrix
+
+| Platform | Default Browser Registration | Source App Detection | Default Config Path |
+|---|---|---|---|
+| **Windows** | `HKCU` registry + Default Apps | `GetForegroundWindow` + title + parent chain | `%LOCALAPPDATA%\BrowserRouter\rules.json` |
+| **Linux** | `~/.local/share/applications/browser-router.desktop` + `xdg-settings`/`xdg-mime` | `/proc` parent chain (all) + Hyprland/Sway/X11 active window & title | `~/.config/browser-router/rules.json` |
+| **macOS** | `~/Applications/BrowserRouter.app` (`LSUIElement`) + Launch Services (`application:openURLs:`) | `NSWorkspace.frontmostApplication` (app name + bundle ID) + `ps` parent chain | `~/Library/Application Support/BrowserRouter/rules.json` |
+
+> **Notes:**
+> - **Linux (Wayland):** GNOME/KDE Wayland block generic active-window inspection for security, so rules on those desktops rely on `/proc` parent process matching + domain/URL rules. Hyprland, Sway, and X11 expose both active app class and window title.
+> - **macOS:** Unsigned `.app` bundles built locally work directly. When routing to Chrome with a specific profile on macOS, use the direct binary path (`/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`) rather than `open -a` so Chrome opens a new tab in your existing profile window instead of discarding flags.
 
 ## Quick Start
 
 ### Option A: Set Up with an AI Agent
 
-Paste this prompt into an AI coding agent (Antigravity, Claude Code, Codex, Cursor, Copilot, etc.) on Windows:
+Paste this prompt into an AI coding agent (Antigravity, Claude Code, Codex, Cursor, Copilot, etc.):
 
-> Install and configure https://github.com/ElliotCLawrence/browser-router on my Windows machine following its `AGENTS.md`.
+> Install and configure https://github.com/ElliotCLawrence/browser-router on my machine following its `AGENTS.md`.
 
 This repository includes [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md), and an Agent Skills workflow at [.agents/skills/setup-browser-router/SKILL.md](.agents/skills/setup-browser-router/SKILL.md).
 
 ### Option B: Download a Release
 
-1. Download `browser-router-windows-x86_64.zip` (includes `browser-router.exe`, `browser-router-gui.exe`, and `rules.example.json`) from [Releases](https://github.com/ElliotCLawrence/browser-router/releases).
-2. Extract to a permanent folder such as `%LOCALAPPDATA%\BrowserRouter` and rename `rules.example.json` to `rules.json` (or launch `browser-router-gui.exe` to generate it automatically).
+Download the archive for your platform from [Releases](https://github.com/ElliotCLawrence/browser-router/releases):
+- **Windows:** `browser-router-windows-x86_64.zip`
+- **Linux:** `browser-router-linux-x86_64.tar.gz`
+- **macOS (Apple Silicon):** `browser-router-macos-aarch64.tar.gz`
+
+Extract to a permanent folder, copy/rename `rules.example.json` to `rules.json` (or launch `browser-router-gui` to generate it), and run `browser-router --register --open-settings`.
 
 ### Option C: Build from Source
 
-Requires Rust (with MSVC build tools on Windows):
+Requires Rust (plus GUI dev libs on Linux: `libasound2-dev libgtk-3-dev libssl-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev`):
 
-```powershell
+```bash
 git clone https://github.com/ElliotCLawrence/browser-router.git
 cd browser-router
 cargo test --workspace --locked
 cargo build --workspace --release --locked
-
-$dest = "$env:LOCALAPPDATA\BrowserRouter"
-New-Item -ItemType Directory -Force -Path $dest | Out-Null
-Copy-Item .\target\release\browser-router.exe $dest
-Copy-Item .\target\release\browser-router-gui.exe $dest
-Copy-Item .\rules.example.json "$dest\rules.json"
 ```
 
-## Configuration GUI (`browser-router-gui.exe`)
+Then install to a permanent location and register:
 
-Launch `browser-router-gui.exe` (optionally with `--config <path>`) to manage everything visually without editing JSON by hand:
+- **Windows (PowerShell):**
+  ```powershell
+  $dest = "$env:LOCALAPPDATA\BrowserRouter"
+  New-Item -ItemType Directory -Force -Path $dest | Out-Null
+  Copy-Item .\target\release\browser-router.exe, .\target\release\browser-router-gui.exe $dest
+  Copy-Item .\rules.example.json "$dest\rules.json"
+  & "$dest\browser-router.exe" --register --open-settings
+  ```
+- **Linux:**
+  ```bash
+  mkdir -p ~/.local/bin ~/.config/browser-router
+  cp target/release/browser-router target/release/browser-router-gui ~/.local/bin/
+  chmod +x ~/.local/bin/browser-router ~/.local/bin/browser-router-gui
+  ~/.local/bin/browser-router --init-config
+  ~/.local/bin/browser-router --register
+  ```
+- **macOS:**
+  ```bash
+  mkdir -p "$HOME/Library/Application Support/BrowserRouter"
+  ./target/release/browser-router --init-config
+  ./target/release/browser-router --register --open-settings
+  ```
+
+On Windows, select **Browser Router** for **HTTP** and **HTTPS** in **Settings → Apps → Default apps**. On macOS, select **Browser Router** in **System Settings → Desktop & Dock → Default web browser**.
+
+To remove registration later on any OS, run `browser-router --unregister`.
+
+## Configuration GUI (`browser-router-gui`)
+
+Launch `browser-router-gui` (optionally with `--config <path>`) anytime you want to change rules — it does not run in the background:
 
 - **Rules:** Reorder priority (`↑` / `↓`), edit compound rules, pick the fallback default browser, duplicate, or delete.
-- **Browsers & Profiles:** Auto-detects Chrome, Edge, Brave, and Firefox installs—including individual Chrome/Edge/Brave profile directories from `Local State`—with 1-click add.
+- **Browsers & Profiles:** Auto-detects Chrome, Edge, Brave, Arc (macOS), Firefox, and Safari (macOS)—including individual Chromium `Local State` profile directories and Firefox `profiles.ini` profiles—with 1-click add.
 - **Test Rules:** Live dry-run evaluator against your in-memory rules (including unsaved edits).
 - **Recent Clicks:** View parsed `browser-router.log` entries and create a rule from any source app or domain in one click.
-- **Setup & Registration:** Inspect HKCU registration status, register/unregister `browser-router.exe`, and open Windows Default Apps.
-
-## Register as a Windows Browser
-
-Run `--register` from the permanent install folder (moving the `.exe` later requires re-running `--register`):
-
-```powershell
-& "$env:LOCALAPPDATA\BrowserRouter\browser-router.exe" --register --open-settings
-```
-
-In **Settings → Apps → Default apps**, find **Browser Router** and set it as the default for **HTTP** and **HTTPS**.
-
-To remove all registry entries later:
-
-```powershell
-& "$env:LOCALAPPDATA\BrowserRouter\browser-router.exe" --unregister
-```
+- **Setup & Registration:** Inspect OS registration status, register/unregister `browser-router`, and open system default browser settings.
 
 ## Finding Your Chrome Profile Directory
 
@@ -73,32 +96,30 @@ If Chrome opens a blank window instead of your already-open profile, you likely 
 
 1. Open Chrome in the profile you want to target.
 2. Visit `chrome://version`.
-3. Check the folder name at the end of **Profile Path** (e.g. `...\User Data\Profile 1` → `"--profile-directory=Profile 1"`).
+3. Check the folder name at the end of **Profile Path** (e.g. `.../User Data/Profile 1` → `"--profile-directory=Profile 1"`).
 
-Update `args` in `rules.json` — changes take effect immediately on the next link click, no rebuild or restart required.
+Update `args` in `rules.json` (or via the GUI) — changes take effect immediately on the next link click, no rebuild or restart required.
 
 ## Testing & Debugging
 
 Config lookup order when launching a URL:
 1. `--config <path>` if explicitly passed
-2. `rules.json` in the same folder as `browser-router.exe`
-3. `%APPDATA%\BrowserRouter\rules.json`
+2. `rules.json` in the same folder as the `browser-router` executable
+3. Platform default config dir (`%LOCALAPPDATA%\BrowserRouter\rules.json` on Windows, `~/Library/Application Support/BrowserRouter/rules.json` on macOS, `~/.config/browser-router/rules.json` on Linux)
 
 Dry-run a URL with a simulated source app:
 
-```powershell
-& "$env:LOCALAPPDATA\BrowserRouter\browser-router.exe" --test-url "https://myteam.atlassian.net/wiki" --source slack
+```bash
+browser-router --test-url "https://myteam.atlassian.net/wiki" --source slack
 ```
 
-*(Because this is a GUI-subsystem binary, PowerShell won't automatically wait for or print stdout on bare invocation; pipe to `Out-String` or use `Start-Process -Wait -RedirectStandardOutput` if capturing output.)*
+*(On Windows, because the binary uses `windows_subsystem = "windows"`, PowerShell won't automatically wait for or print stdout on bare invocation; pipe to `Out-String` or use `Start-Process -Wait -RedirectStandardOutput` when capturing output.)*
 
-Inspect the live foreground window, parent process, and ancestor chain:
+Inspect the live foreground window, bundle ID (macOS), parent process, and ancestor chain:
 
-```powershell
-& "$env:LOCALAPPDATA\BrowserRouter\browser-router.exe" --show-context
+```bash
+browser-router --show-context
 ```
-
-In `rules.example.json`, `"log_file": "browser-router.log"` records the detected `fg`, `parent`, `title`, and matched rule next to the executable on every click. Set `"log_file": null` (or remove it) once your rules are dialed in.
 
 ## `rules.json` Reference
 
@@ -108,16 +129,16 @@ In `rules.example.json`, `"log_file": "browser-router.log"` records the detected
   - Within a single rule, all non-empty conditions are combined with **AND**.
   - Within each condition list (`sources`, `window_titles`, `domains`, `urls`), patterns are combined with **OR**.
   - Wildcards are case-insensitive (`*` = 0 or more chars, `?` = 1 char).
-  - `sources` matches against the foreground non-broker process and first non-broker ancestor process, with or without `.exe` (e.g. `"slack"` matches `"Slack.exe"`).
-  - Common Windows shell brokers (`explorer.exe`, `runtimebroker.exe`, etc.) are automatically skipped.
+  - `sources` matches against the foreground non-broker process, macOS bundle ID (if present), and first non-broker ancestor process, with or without `.exe`.
+  - Common OS shell brokers (`explorer.exe`, `runtimebroker.exe`, `xdg-open`, `xdg-desktop-portal*`, `open`, `launchd`, etc.) are automatically skipped.
   - `extra_args` are appended after the browser's base `args`.
   - If any arg in `args` or `extra_args` contains `{url}`, it is replaced in-place; otherwise the URL is appended as the last argument.
   - Only `http://` and `https://` URLs are allowed.
 
-Generate a fresh starter config anytime with:
+Generate a fresh platform-appropriate starter config anytime with:
 
-```powershell
-browser-router.exe --init-config path\to\rules.json
+```bash
+browser-router --init-config path/to/rules.json
 ```
 
 ## License

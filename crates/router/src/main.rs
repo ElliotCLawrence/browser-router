@@ -1,5 +1,6 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 
+use browser_router_core::source::SourceContext;
 use browser_router_core::{config, matcher, registry, source};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -60,17 +61,17 @@ fn append_log(log_file: &str, config_path: &Path, message: &str) {
 
 fn print_usage() {
     println!("browser-router {VERSION}");
-    println!("Lightweight Windows browser router by source app and URL rules.");
+    println!("Lightweight cross-platform browser router by source app and URL rules.");
     println!();
     println!("USAGE:");
-    println!("  browser-router.exe <url> [--config <path>]");
-    println!("  browser-router.exe --register [--open-settings]");
-    println!("  browser-router.exe --unregister");
-    println!("  browser-router.exe --init-config [path] [--force]");
-    println!("  browser-router.exe --show-context");
-    println!("  browser-router.exe --test-url <url> [--source <proc>] [--title <title>] [--config <path>]");
-    println!("  browser-router.exe --version");
-    println!("  browser-router.exe --help");
+    println!("  browser-router <url> [--config <path>]");
+    println!("  browser-router --register [--open-settings]");
+    println!("  browser-router --unregister");
+    println!("  browser-router --init-config [path] [--force]");
+    println!("  browser-router --show-context");
+    println!("  browser-router --test-url <url> [--source <proc>] [--title <title>] [--config <path>]");
+    println!("  browser-router --version");
+    println!("  browser-router --help");
 }
 
 fn next_flag_value(args: &[String], index: &mut usize, flag: &str) -> Result<String, String> {
@@ -100,12 +101,33 @@ fn is_interactive_invocation(args: &[String]) -> bool {
 fn run_register(args: &[String]) -> Result<(), String> {
     let open_settings = args.iter().any(|a| a == "--open-settings");
     let exe_path = registry::register()?;
-    println!("Registered Browser Router in HKEY_CURRENT_USER:");
-    println!("  Executable: {exe_path}");
-    println!();
-    println!("Next step:");
-    println!("  Open Settings > Apps > Default apps > Browser Router");
-    println!("  and set it as the default for HTTP and HTTPS.");
+
+    #[cfg(windows)]
+    {
+        println!("Registered Browser Router in HKEY_CURRENT_USER:");
+        println!("  Executable: {exe_path}");
+        println!();
+        println!("Next step:");
+        println!("  Open Settings > Apps > Default apps > Browser Router");
+        println!("  and set it as the default for HTTP and HTTPS.");
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        println!("Registered BrowserRouter.app with Launch Services:");
+        println!("  Executable: {exe_path}");
+        println!();
+        println!("Next step:");
+        println!("  Open System Settings > Desktop & Dock > Default web browser");
+        println!("  and select Browser Router.");
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        println!("Registered browser-router.desktop in XDG applications:");
+        println!("  Executable: {exe_path}");
+        println!("  Default browser and http/https MIME handlers updated via xdg-settings/xdg-mime.");
+    }
 
     if open_settings {
         let _ = registry::open_default_apps_settings();
@@ -115,7 +137,7 @@ fn run_register(args: &[String]) -> Result<(), String> {
 
 fn run_unregister() -> Result<(), String> {
     registry::unregister()?;
-    println!("Removed Browser Router registry entries from HKEY_CURRENT_USER.");
+    println!("Removed Browser Router registration.");
     Ok(())
 }
 
@@ -137,7 +159,9 @@ fn run_init_config(args: &[String]) -> Result<(), String> {
 
     let path = match target {
         Some(p) => p,
-        None => config::exe_dir()?.join("rules.json"),
+        None => config::default_install_dir()
+            .map(|d| d.join("rules.json"))
+            .unwrap_or_else(|| config::exe_dir().unwrap_or_else(|_| PathBuf::from(".")).join("rules.json")),
     };
 
     if path.exists() && !force {
@@ -164,6 +188,9 @@ fn run_show_context() {
         "Foreground process:      {}",
         ctx.foreground_process.as_deref().unwrap_or("<none>")
     );
+    if let Some(ref bid) = ctx.bundle_id {
+        println!("Bundle ID:               {bid}");
+    }
     println!(
         "Foreground window title: {}",
         ctx.foreground_window_title.as_deref().unwrap_or("<none>")
@@ -225,6 +252,7 @@ fn run_test_url(args: &[String]) -> Result<(), String> {
     let mut ctx = source::detect_source();
     if let Some(src) = source_override {
         ctx.foreground_process = Some(src);
+        ctx.bundle_id = None;
     }
     if let Some(title) = title_override {
         ctx.foreground_window_title = Some(title);
@@ -234,14 +262,61 @@ fn run_test_url(args: &[String]) -> Result<(), String> {
     println!("Config:       {}", cfg_path.display());
     println!("URL:          {url}");
     println!(
-        "Source:       fg={}, parent={}, title={}",
+        "Source:       fg={}, bundle={}, parent={}, title={}",
         ctx.foreground_process.as_deref().unwrap_or("<none>"),
+        ctx.bundle_id.as_deref().unwrap_or("<none>"),
         ctx.parent_process.as_deref().unwrap_or("<none>"),
         ctx.foreground_window_title.as_deref().unwrap_or("<none>"),
     );
     println!("Matched rule: {}", resolved.matched_rule);
     println!("Executable:   {}", resolved.executable);
     println!("Args:         {:?}", resolved.args);
+    Ok(())
+}
+
+pub(crate) fn route_and_spawn(
+    url: &str,
+    config_override: Option<&Path>,
+    ctx: &SourceContext,
+) -> Result<(), String> {
+    let cfg_path = config::resolve_config_path(config_override)?;
+    let cfg = config::load_config(&cfg_path)?;
+    let resolved = matcher::route(&cfg, url, ctx)?;
+
+    if let Some(ref log_file) = cfg.log_file {
+        append_log(
+            log_file,
+            &cfg_path,
+            &format!(
+                "rule=\"{}\" fg=\"{}\" parent=\"{}\" title=\"{}\" url=\"{}\" exec=\"{}\" args={:?}",
+                resolved.matched_rule,
+                ctx.foreground_process
+                    .as_deref()
+                    .or(ctx.bundle_id.as_deref())
+                    .unwrap_or(""),
+                ctx.parent_process.as_deref().unwrap_or(""),
+                ctx.foreground_window_title.as_deref().unwrap_or(""),
+                url,
+                resolved.executable,
+                resolved.args
+            ),
+        );
+    }
+
+    Command::new(&resolved.executable)
+        .args(&resolved.args)
+        .spawn()
+        .map_err(|e| {
+            let msg = format!(
+                "Failed to launch '{}' for '{}': {e}",
+                resolved.executable, url
+            );
+            if let Some(ref log_file) = cfg.log_file {
+                append_log(log_file, &cfg_path, &format!("ERROR {msg}"));
+            }
+            msg
+        })?;
+
     Ok(())
 }
 
@@ -270,56 +345,131 @@ fn run_route_url(args: &[String]) -> Result<(), String> {
     }
 
     let url = url.ok_or_else(|| "Missing URL argument".to_string())?;
-    let cfg_path = config::resolve_config_path(config_override.as_deref())?;
-    let cfg = config::load_config(&cfg_path)?;
-    let resolved = matcher::route(&cfg, &url, &ctx)?;
-
-    if let Some(ref log_file) = cfg.log_file {
-        append_log(
-            log_file,
-            &cfg_path,
-            &format!(
-                "rule=\"{}\" fg=\"{}\" parent=\"{}\" title=\"{}\" url=\"{}\" exec=\"{}\" args={:?}",
-                resolved.matched_rule,
-                ctx.foreground_process.as_deref().unwrap_or(""),
-                ctx.parent_process.as_deref().unwrap_or(""),
-                ctx.foreground_window_title.as_deref().unwrap_or(""),
-                url,
-                resolved.executable,
-                resolved.args
-            ),
-        );
-    }
-
-    Command::new(&resolved.executable)
-        .args(&resolved.args)
-        .spawn()
-        .map_err(|e| {
-            let msg = format!(
-                "Failed to launch '{}' for '{}': {e}",
-                resolved.executable, url
-            );
-            if let Some(ref log_file) = cfg.log_file {
-                append_log(log_file, &cfg_path, &format!("ERROR {msg}"));
-            }
-            msg
-        })?;
-
-    Ok(())
+    route_and_spawn(&url, config_override.as_deref(), &ctx)
 }
 
 fn try_log_error(err: &str) {
     let fallback_log = Path::new("browser-router.log");
-    let path = config::exe_dir()
+    let path = config::default_install_dir()
+        .or_else(|| config::exe_dir().ok())
         .map(|d| d.join(fallback_log))
-        .unwrap_or_else(|_| fallback_log.to_path_buf());
+        .unwrap_or_else(|| fallback_log.to_path_buf());
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        let _ = fs::create_dir_all(parent);
+    }
     if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
         let _ = writeln!(file, "[{}] ERROR {err}", utc_timestamp());
     }
 }
 
+#[cfg(target_os = "macos")]
+mod macos_url_handler {
+    use crate::{route_and_spawn, try_log_error};
+    use browser_router_core::source::SourceContext;
+    use objc2::rc::Retained;
+    use objc2::runtime::ProtocolObject;
+    use objc2::{define_class, AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly};
+    use objc2_app_kit::{NSApplication, NSApplicationDelegate};
+    use objc2_foundation::{NSArray, NSObject, NSObjectProtocol, NSURL};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    pub struct HandlerIvars {
+        ctx: SourceContext,
+        handled: Arc<AtomicBool>,
+    }
+
+    define_class!(
+        #[unsafe(super(NSObject))]
+        #[thread_kind = MainThreadOnly]
+        #[name = "BrowserRouterAppDelegate"]
+        #[ivars = HandlerIvars]
+        struct RouterAppDelegate;
+
+        unsafe impl NSObjectProtocol for RouterAppDelegate {}
+
+        unsafe impl NSApplicationDelegate for RouterAppDelegate {
+            #[unsafe(method(application:openURLs:))]
+            fn application_open_urls(
+                &self,
+                application: &NSApplication,
+                urls: &NSArray<NSURL>,
+            ) {
+                let ivars = self.ivars();
+                for url in urls.iter() {
+                    if let Some(abs) = url.absoluteString() {
+                        let url_str = abs.to_string();
+                        if let Err(err) = route_and_spawn(&url_str, None, &ivars.ctx) {
+                            try_log_error(&err);
+                        }
+                    }
+                }
+                ivars.handled.store(true, Ordering::SeqCst);
+                application.terminate(None);
+            }
+        }
+    );
+
+    impl RouterAppDelegate {
+        fn new(
+            mtm: MainThreadMarker,
+            ctx: SourceContext,
+            handled: Arc<AtomicBool>,
+        ) -> Retained<Self> {
+            let this = Self::alloc(mtm).set_ivars(HandlerIvars { ctx, handled });
+            unsafe { objc2::msg_send![super(this), init] }
+        }
+    }
+
+    pub fn is_inside_app_bundle() -> bool {
+        std::env::current_exe()
+            .ok()
+            .and_then(|p| p.to_str().map(|s| s.contains(".app/Contents/MacOS/")))
+            .unwrap_or(false)
+    }
+
+    pub fn run_event_loop(ctx: SourceContext) {
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
+        let handled = Arc::new(AtomicBool::new(false));
+        let watchdog_handled = Arc::clone(&handled);
+
+        // Exit cleanly if launched directly with no URL event (e.g. accidental double-click).
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(1500));
+            if !watchdog_handled.load(Ordering::SeqCst) {
+                std::process::exit(0);
+            }
+        });
+
+        let app = NSApplication::sharedApplication(mtm);
+        let delegate = RouterAppDelegate::new(mtm, ctx, handled);
+        let proto = ProtocolObject::from_ref(&*delegate);
+        app.setDelegate(Some(proto));
+        app.run();
+    }
+}
+
 fn main() {
+    // Capture source app immediately before reading args/files on macOS bundle launch.
+    #[cfg(target_os = "macos")]
+    let args: Vec<String> = std::env::args()
+        .skip(1)
+        .filter(|a| !a.starts_with("-psn_"))
+        .collect();
+
+    #[cfg(not(target_os = "macos"))]
     let args: Vec<String> = std::env::args().skip(1).collect();
+
+    #[cfg(target_os = "macos")]
+    if args.is_empty() && macos_url_handler::is_inside_app_bundle() {
+        let ctx = source::detect_source();
+        macos_url_handler::run_event_loop(ctx);
+        return;
+    }
+
     let interactive = is_interactive_invocation(&args);
 
     if interactive {

@@ -139,9 +139,67 @@ pub fn exe_dir() -> Result<PathBuf, String> {
         .ok_or_else(|| "Failed to determine executable directory".to_string())
 }
 
+#[cfg(windows)]
 pub fn default_install_dir() -> Option<PathBuf> {
-    std::env::var_os("LOCALAPPDATA")
-        .map(|local| PathBuf::from(local).join("BrowserRouter"))
+    std::env::var_os("LOCALAPPDATA").map(|local| PathBuf::from(local).join("BrowserRouter"))
+}
+
+#[cfg(target_os = "macos")]
+pub fn default_install_dir() -> Option<PathBuf> {
+    std::env::var_os("HOME").map(|home| {
+        PathBuf::from(home)
+            .join("Library")
+            .join("Application Support")
+            .join("BrowserRouter")
+    })
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn default_install_dir() -> Option<PathBuf> {
+    if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME") {
+        if !xdg.is_empty() {
+            return Some(PathBuf::from(xdg).join("browser-router"));
+        }
+    }
+    std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config").join("browser-router"))
+}
+
+#[cfg(windows)]
+pub fn default_binary_dir() -> Option<PathBuf> {
+    default_install_dir()
+}
+
+#[cfg(target_os = "macos")]
+pub fn default_binary_dir() -> Option<PathBuf> {
+    std::env::var_os("HOME").map(|home| {
+        PathBuf::from(home)
+            .join("Applications")
+            .join("BrowserRouter.app")
+            .join("Contents")
+            .join("MacOS")
+    })
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn default_binary_dir() -> Option<PathBuf> {
+    std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local").join("bin"))
+}
+
+fn fallback_config_path() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        std::env::var_os("APPDATA")
+            .map(|appdata| PathBuf::from(appdata).join("BrowserRouter").join("rules.json"))
+    }
+    #[cfg(not(windows))]
+    {
+        std::env::var_os("HOME").map(|home| {
+            PathBuf::from(home)
+                .join(".config")
+                .join("browser-router")
+                .join("rules.json")
+        })
+    }
 }
 
 pub fn resolve_config_path(explicit: Option<&Path>) -> Result<PathBuf, String> {
@@ -171,12 +229,13 @@ pub fn resolve_config_path(explicit: Option<&Path>) -> Result<PathBuf, String> {
         checked.push(local_path);
     }
 
-    if let Some(appdata) = std::env::var_os("APPDATA") {
-        let appdata_path = PathBuf::from(appdata).join("BrowserRouter").join("rules.json");
-        if appdata_path.exists() {
-            return Ok(appdata_path);
+    if let Some(fallback_path) = fallback_config_path() {
+        if !checked.contains(&fallback_path) {
+            if fallback_path.exists() {
+                return Ok(fallback_path);
+            }
+            checked.push(fallback_path);
         }
-        checked.push(appdata_path);
     }
 
     let searched = checked
@@ -209,10 +268,9 @@ pub fn resolve_gui_config_path(explicit: Option<&Path>) -> PathBuf {
         }
     }
 
-    if let Some(appdata) = std::env::var_os("APPDATA") {
-        let appdata_path = PathBuf::from(appdata).join("BrowserRouter").join("rules.json");
-        if appdata_path.exists() {
-            return appdata_path;
+    if let Some(fallback_path) = fallback_config_path() {
+        if fallback_path.exists() {
+            return fallback_path;
         }
     }
 
@@ -268,6 +326,7 @@ pub fn resolve_log_path(log_file: &str) -> PathBuf {
     resolve_log_path_for_config(log_file, None)
 }
 
+#[cfg(windows)]
 pub fn default_rules_json() -> &'static str {
     r#"{
   "log_file": "browser-router.log",
@@ -283,6 +342,88 @@ pub fn default_rules_json() -> &'static str {
     },
     "edge": {
       "executable": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+      "args": []
+    }
+  },
+  "rules": [
+    {
+      "name": "Slack Atlassian links to Chrome",
+      "sources": ["slack"],
+      "domains": ["*.atlassian.net", "atlassian.net"],
+      "browser": "chrome_work"
+    },
+    {
+      "name": "All Slack links to Chrome",
+      "sources": ["slack"],
+      "browser": "chrome_work"
+    },
+    {
+      "name": "Atlassian links anywhere to Chrome",
+      "domains": ["*.atlassian.net", "atlassian.net"],
+      "browser": "chrome_work"
+    }
+  ]
+}
+"#
+}
+
+#[cfg(target_os = "macos")]
+pub fn default_rules_json() -> &'static str {
+    r#"{
+  "log_file": "browser-router.log",
+  "default": "firefox",
+  "browsers": {
+    "chrome_work": {
+      "executable": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+      "args": ["--profile-directory=Default"]
+    },
+    "firefox": {
+      "executable": "/Applications/Firefox.app/Contents/MacOS/firefox",
+      "args": []
+    },
+    "safari": {
+      "executable": "/usr/bin/open",
+      "args": ["-a", "Safari"]
+    }
+  },
+  "rules": [
+    {
+      "name": "Slack Atlassian links to Chrome",
+      "sources": ["slack", "com.tinyspeck.slackmacgap"],
+      "domains": ["*.atlassian.net", "atlassian.net"],
+      "browser": "chrome_work"
+    },
+    {
+      "name": "All Slack links to Chrome",
+      "sources": ["slack", "com.tinyspeck.slackmacgap"],
+      "browser": "chrome_work"
+    },
+    {
+      "name": "Atlassian links anywhere to Chrome",
+      "domains": ["*.atlassian.net", "atlassian.net"],
+      "browser": "chrome_work"
+    }
+  ]
+}
+"#
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn default_rules_json() -> &'static str {
+    r#"{
+  "log_file": "browser-router.log",
+  "default": "firefox",
+  "browsers": {
+    "chrome_work": {
+      "executable": "/usr/bin/google-chrome",
+      "args": ["--profile-directory=Default"]
+    },
+    "firefox": {
+      "executable": "/usr/bin/firefox",
+      "args": []
+    },
+    "chromium": {
+      "executable": "/usr/bin/chromium",
       "args": []
     }
   },

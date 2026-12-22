@@ -210,7 +210,205 @@ pub fn detect_installed_browsers() -> Vec<DetectedBrowser> {
     found
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub fn detect_installed_browsers() -> Vec<DetectedBrowser> {
+    use std::fs;
+    use std::path::{Path, PathBuf};
+
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let mut found = Vec::new();
+
+    let chromium_specs: &[(&str, &str, &str, &str)] = &[
+        (
+            "chrome",
+            "Google Chrome",
+            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "Library/Application Support/Google/Chrome/Local State",
+        ),
+        (
+            "edge",
+            "Microsoft Edge",
+            "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+            "Library/Application Support/Microsoft Edge/Local State",
+        ),
+        (
+            "brave",
+            "Brave",
+            "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+            "Library/Application Support/BraveSoftware/Brave-Browser/Local State",
+        ),
+        (
+            "arc",
+            "Arc",
+            "/Applications/Arc.app/Contents/MacOS/Arc",
+            "Library/Application Support/Arc/User Data/Local State",
+        ),
+    ];
+
+    for &(id_prefix, label, exe_str, rel_state) in chromium_specs {
+        if Path::new(exe_str).exists() {
+            let profiles = home
+                .as_ref()
+                .map(|h| h.join(rel_state))
+                .and_then(|s| fs::read_to_string(s).ok())
+                .map(|json| parse_chromium_local_state(&json, id_prefix, label, exe_str))
+                .unwrap_or_default();
+
+            if profiles.is_empty() {
+                found.push(DetectedBrowser {
+                    suggested_id: id_prefix.to_string(),
+                    display_name: label.to_string(),
+                    executable: exe_str.to_string(),
+                    args: Vec::new(),
+                });
+            } else {
+                found.extend(profiles);
+            }
+        }
+    }
+
+    let firefox_exe = "/Applications/Firefox.app/Contents/MacOS/firefox";
+    if Path::new(firefox_exe).exists() {
+        found.push(DetectedBrowser {
+            suggested_id: "firefox".to_string(),
+            display_name: "Mozilla Firefox".to_string(),
+            executable: firefox_exe.to_string(),
+            args: Vec::new(),
+        });
+
+        let profiles = home
+            .as_ref()
+            .map(|h| h.join("Library/Application Support/Firefox/profiles.ini"))
+            .and_then(|p| fs::read_to_string(p).ok())
+            .map(|ini| parse_firefox_profiles_ini(&ini, firefox_exe))
+            .unwrap_or_default();
+        if profiles.len() > 1 {
+            found.extend(profiles);
+        }
+    }
+
+    if Path::new("/Applications/Safari.app").exists() {
+        found.push(DetectedBrowser {
+            suggested_id: "safari".to_string(),
+            display_name: "Safari".to_string(),
+            executable: "/usr/bin/open".to_string(),
+            args: vec!["-a".to_string(), "Safari".to_string()],
+        });
+    }
+
+    found
+}
+
+#[cfg(target_os = "linux")]
+pub fn detect_installed_browsers() -> Vec<DetectedBrowser> {
+    use std::fs;
+    use std::path::PathBuf;
+
+    fn find_binary(names: &[&str]) -> Option<PathBuf> {
+        let mut search_dirs = vec![
+            PathBuf::from("/usr/bin"),
+            PathBuf::from("/usr/local/bin"),
+            PathBuf::from("/snap/bin"),
+        ];
+        if let Some(path_var) = std::env::var_os("PATH") {
+            for dir in std::env::split_paths(&path_var) {
+                if !search_dirs.contains(&dir) {
+                    search_dirs.push(dir);
+                }
+            }
+        }
+        for name in names {
+            for dir in &search_dirs {
+                let candidate = dir.join(name);
+                if candidate.is_file() {
+                    return Some(candidate);
+                }
+            }
+        }
+        None
+    }
+
+    let config_root = std::env::var_os("XDG_CONFIG_HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")));
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let mut found = Vec::new();
+
+    let chromium_specs: &[(&str, &str, &[&str], &str)] = &[
+        (
+            "chrome",
+            "Google Chrome",
+            &["google-chrome", "google-chrome-stable"],
+            "google-chrome/Local State",
+        ),
+        (
+            "chromium",
+            "Chromium",
+            &["chromium", "chromium-browser"],
+            "chromium/Local State",
+        ),
+        (
+            "edge",
+            "Microsoft Edge",
+            &["microsoft-edge", "microsoft-edge-stable"],
+            "microsoft-edge/Local State",
+        ),
+        (
+            "brave",
+            "Brave",
+            &["brave-browser", "brave"],
+            "BraveSoftware/Brave-Browser/Local State",
+        ),
+    ];
+
+    for &(id_prefix, label, bins, rel_state) in chromium_specs {
+        if let Some(exe_path) = find_binary(bins) {
+            let exe_str = exe_path.to_string_lossy().to_string();
+            let profiles = config_root
+                .as_ref()
+                .map(|c| c.join(rel_state))
+                .and_then(|s| fs::read_to_string(s).ok())
+                .map(|json| parse_chromium_local_state(&json, id_prefix, label, &exe_str))
+                .unwrap_or_default();
+
+            if profiles.is_empty() {
+                found.push(DetectedBrowser {
+                    suggested_id: id_prefix.to_string(),
+                    display_name: label.to_string(),
+                    executable: exe_str,
+                    args: Vec::new(),
+                });
+            } else {
+                found.extend(profiles);
+            }
+        }
+    }
+
+    if let Some(exe_path) = find_binary(&["firefox"]) {
+        let exe_str = exe_path.to_string_lossy().to_string();
+        found.push(DetectedBrowser {
+            suggested_id: "firefox".to_string(),
+            display_name: "Mozilla Firefox".to_string(),
+            executable: exe_str.clone(),
+            args: Vec::new(),
+        });
+
+        let profiles = home
+            .as_ref()
+            .map(|h| h.join(".mozilla/firefox/profiles.ini"))
+            .and_then(|p| fs::read_to_string(p).ok())
+            .map(|ini| parse_firefox_profiles_ini(&ini, &exe_str))
+            .unwrap_or_default();
+        if profiles.len() > 1 {
+            found.extend(profiles);
+        }
+    }
+
+    found
+}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 pub fn detect_installed_browsers() -> Vec<DetectedBrowser> {
     Vec::new()
 }

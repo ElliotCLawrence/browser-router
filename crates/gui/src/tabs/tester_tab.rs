@@ -56,6 +56,7 @@ pub fn show(app: &mut BrowserRouterApp, ui: &mut egui::Ui) {
         } else {
             Some(app.test_title.trim().to_string())
         },
+        bundle_id: None,
         parent_process: None,
         ancestor_chain: vec![],
     };

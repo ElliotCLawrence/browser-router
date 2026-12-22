@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Lightweight Windows browser router CLI that routes HTTP/HTTPS links by source app and URL rules."
+description = "Lightweight cross-platform browser router CLI that routes HTTP/HTTPS links by source app and URL rules."
 
 [[bin]]
 name = "browser-router"
@@ -15,3 +15,8 @@ browser-router-core = { path = "../core" }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = ["Win32_System_Console"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSArray", "NSNotification", "NSObject", "NSString", "NSURL"] }
+objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSResponder"] }

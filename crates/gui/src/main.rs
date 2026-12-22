@@ -95,20 +95,23 @@ fn default_starter_config(detected: &[DetectedBrowser]) -> Config {
 }
 
 fn detect_default_router_exe() -> String {
+    let bin_name = if cfg!(windows) {
+        "browser-router.exe"
+    } else {
+        "browser-router"
+    };
+
     if let Ok(dir) = config::exe_dir() {
-        let sibling = dir.join("browser-router.exe");
+        let sibling = dir.join(bin_name);
         if sibling.exists() {
             return sibling.to_string_lossy().to_string();
         }
     }
-    if let Some(install_dir) = config::default_install_dir() {
-        let installed = install_dir.join("browser-router.exe");
-        if installed.exists() {
-            return installed.to_string_lossy().to_string();
-        }
+    if let Some(bin_dir) = config::default_binary_dir() {
+        let installed = bin_dir.join(bin_name);
         return installed.to_string_lossy().to_string();
     }
-    "browser-router.exe".to_string()
+    bin_name.to_string()
 }
 
 pub fn format_list_csv(items: &[String]) -> String {
