@@ -495,14 +495,29 @@ mod tests {
 
     #[test]
     fn resolve_log_path_prefers_config_dir() {
-        let cfg_path = Path::new(r"C:\SomeDir\rules.json");
+        #[cfg(windows)]
+        let (cfg_path, abs_log, expected_rel, expected_abs) = (
+            Path::new(r"C:\SomeDir\rules.json"),
+            r"D:\Logs\router.log",
+            PathBuf::from(r"C:\SomeDir\browser-router.log"),
+            PathBuf::from(r"D:\Logs\router.log"),
+        );
+
+        #[cfg(not(windows))]
+        let (cfg_path, abs_log, expected_rel, expected_abs) = (
+            Path::new("/tmp/some-dir/rules.json"),
+            "/var/log/browser-router/router.log",
+            PathBuf::from("/tmp/some-dir/browser-router.log"),
+            PathBuf::from("/var/log/browser-router/router.log"),
+        );
+
         assert_eq!(
             resolve_log_path_for_config("browser-router.log", Some(cfg_path)),
-            PathBuf::from(r"C:\SomeDir\browser-router.log")
+            expected_rel
         );
         assert_eq!(
-            resolve_log_path_for_config(r"D:\Logs\router.log", Some(cfg_path)),
-            PathBuf::from(r"D:\Logs\router.log")
+            resolve_log_path_for_config(abs_log, Some(cfg_path)),
+            expected_abs
         );
     }
 }

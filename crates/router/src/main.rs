@@ -368,7 +368,7 @@ mod macos_url_handler {
     use browser_router_core::source::SourceContext;
     use objc2::rc::Retained;
     use objc2::runtime::ProtocolObject;
-    use objc2::{define_class, AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly};
+    use objc2::{define_class, DefinedClass, MainThreadMarker, MainThreadOnly};
     use objc2_app_kit::{NSApplication, NSApplicationDelegate};
     use objc2_foundation::{NSArray, NSObject, NSObjectProtocol, NSURL};
     use std::sync::atomic::{AtomicBool, Ordering};
