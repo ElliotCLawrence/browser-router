@@ -11,12 +11,20 @@ A lightweight, native Windows browser router CLI written in Rust. Set it as your
 
 ## Quick Start
 
-### Option A: Download a Release
+### Option A: Set Up with an AI Agent
+
+Paste this prompt into an AI coding agent (Antigravity, Claude Code, Codex, Cursor, Copilot, etc.) on Windows:
+
+> Install and configure https://github.com/ElliotCLawrence/browser-router on my Windows machine following its `AGENTS.md`.
+
+This repository includes [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md), and an Agent Skills workflow at [.agents/skills/setup-browser-router/SKILL.md](.agents/skills/setup-browser-router/SKILL.md).
+
+### Option B: Download a Release
 
 1. Download `browser-router-windows-x86_64.zip` (or `browser-router.exe` + `rules.example.json`) from [Releases](https://github.com/ElliotCLawrence/browser-router/releases).
 2. Extract to a permanent folder such as `%LOCALAPPDATA%\BrowserRouter` and rename `rules.example.json` to `rules.json`.
 
-### Option B: Build from Source
+### Option C: Build from Source
 
 Requires Rust (with MSVC build tools on Windows):
 
