@@ -38,7 +38,8 @@ Confirm:
 - Which browser (and profile, if Chrome) should be the **fallback `default`**.
 - Which **source apps** (e.g., `slack`, `ms-teams`, `outlook`, `code`; on macOS bundle IDs like `com.tinyspeck.slackmacgap` also work) and/or **domain wildcards** (e.g., `*.atlassian.net`) should route to which browser/profile.
 - Whether they want compound rules (e.g., *only* `*.atlassian.net` links from `slack` → work Chrome).
-- Remember that rules are evaluated **top-to-bottom (first match wins)**, so place specific domain overrides (e.g., YouTube links → Firefox) *above* broader catch-all source rules (e.g., all Slack links → Chrome).
+- Whether they want **keyboard modifier-key overrides** (Windows & macOS), e.g., `"modifiers": ["alt"]` → personal browser, `"modifiers": ["shift"]` → work browser, or chords like `"ctrl+shift"`. Note that some apps intercept `Alt+Click` (for example, Slack marks messages unread on `Alt+Click`), so `ctrl`, `shift`, or `ctrl+shift` are good alternatives if that gets in the way.
+- Remember that rules are evaluated **top-to-bottom (first match wins)**, so place modifier-key overrides and specific domain overrides (e.g., YouTube links → Firefox) *above* broader catch-all source rules (e.g., all Slack links → Chrome).
 
 ### 1.3 Install to a Permanent Folder
 Never leave the registered binary inside a temporary folder, Downloads, or `target/release`.
@@ -78,7 +79,7 @@ Dry-run at least one matching rule and one fallback case:
   > **PowerShell gotcha:** `browser-router.exe` uses `windows_subsystem = "windows"`, so bare invocation (`& $exe --test-url ...`) will not wait for or print stdout. Use `Start-Process -Wait -RedirectStandardOutput` (or pipe).
 - **Linux / macOS:**
   ```bash
-  browser-router --test-url "https://myteam.atlassian.net/wiki" --source slack
+  browser-router --test-url "https://myteam.atlassian.net/wiki" --source slack --modifier alt
   ```
 
 ### 1.5 Register as Default Browser (No Admin/Root Rights)
@@ -99,8 +100,8 @@ Dry-run at least one matching rule and one fallback case:
 ### Workspace Layout
 - `crates/core` (`browser-router-core`) — Shared library:
   - `src/config.rs` — `rules.json` schema, platform default paths, discovery, load/save, validation, `{url}` placeholder handling.
-  - `src/source.rs` — Platform source detection: Win32 (`GetForegroundWindow` + Toolhelp), Linux (`/proc` + Hyprland/Sway/X11), macOS (`NSWorkspace.frontmostApplication` + `ps`).
-  - `src/matcher.rs` — Case-insensitive iterative wildcard matcher (`*`, `?`), `http`/`https` validation, compound AND rule evaluation, unit tests.
+  - `src/source.rs` — Platform source detection: Win32 (`GetForegroundWindow` + Toolhelp + `GetAsyncKeyState` modifiers), Linux (`/proc` + Hyprland/Sway/X11), macOS (`NSWorkspace.frontmostApplication` + `NSEvent.modifierFlags` + `ps`).
+  - `src/matcher.rs` — Case-insensitive iterative wildcard matcher (`*`, `?`), `http`/`https` validation, modifier-key chord matching, compound AND rule evaluation, unit tests.
   - `src/registry.rs` — Per-user registration: Windows `HKCU`, Linux XDG `.desktop`, macOS `BrowserRouter.app` + `lsregister`.
   - `src/browsers.rs` — Installed browser and Chromium `Local State` / Firefox `profiles.ini` auto-detection on Windows, Linux, and macOS.
   - `src/log_parser.rs` — Parser and reader for `browser-router.log` entries.

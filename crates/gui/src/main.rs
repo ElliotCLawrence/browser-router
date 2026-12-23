@@ -47,6 +47,9 @@ pub struct BrowserRouterApp {
     pub test_url: String,
     pub test_source: String,
     pub test_title: String,
+    pub test_mod_alt: bool,
+    pub test_mod_shift: bool,
+    pub test_mod_ctrl: bool,
 
     // Logs tab state
     pub logs: Vec<LogEntry>,
@@ -227,6 +230,9 @@ impl BrowserRouterApp {
             test_url: "https://myteam.atlassian.net/wiki".to_string(),
             test_source: "slack".to_string(),
             test_title: String::new(),
+            test_mod_alt: false,
+            test_mod_shift: false,
+            test_mod_ctrl: false,
             logs: Vec::new(),
             log_error: None,
             router_exe_input: detect_default_router_exe(),

@@ -110,7 +110,7 @@ Config lookup order when launching a URL:
 Dry-run a URL with a simulated source app:
 
 ```bash
-browser-router --test-url "https://myteam.atlassian.net/wiki" --source slack
+browser-router --test-url "https://myteam.atlassian.net/wiki" --source slack --modifier alt
 ```
 
 *(On Windows, because the binary uses `windows_subsystem = "windows"`, PowerShell won't automatically wait for or print stdout on bare invocation; pipe to `Out-String` or use `Start-Process -Wait -RedirectStandardOutput` when capturing output.)*
@@ -127,7 +127,8 @@ browser-router --show-context
 - **`browsers`**: Map of short names to `{ "executable": "...", "args": [...] }`.
 - **`rules`**: Evaluated top-to-bottom; the **first matching rule wins**.
   - Within a single rule, all non-empty conditions are combined with **AND**.
-  - Within each condition list (`sources`, `window_titles`, `domains`, `urls`), patterns are combined with **OR**.
+  - Within each condition list (`sources`, `window_titles`, `domains`, `urls`, `modifiers`), patterns are combined with **OR**.
+  - `modifiers` matches held keyboard modifiers when the link is clicked on Windows (`shift`, `ctrl`, `alt`) and macOS (`shift`, `ctrl`, `alt`/`option`, `cmd`), including chords like `"ctrl+shift"`.
   - Wildcards are case-insensitive (`*` = 0 or more chars, `?` = 1 char).
   - `sources` matches against the foreground non-broker process, macOS bundle ID (if present), and first non-broker ancestor process, with or without `.exe`.
   - Common OS shell brokers (`explorer.exe`, `runtimebroker.exe`, `xdg-open`, `xdg-desktop-portal*`, `open`, `launchd`, etc.) are automatically skipped.

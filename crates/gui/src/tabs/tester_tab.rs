@@ -39,11 +39,30 @@ pub fn show(app: &mut BrowserRouterApp, ui: &mut egui::Ui) {
                     .desired_width(f32::INFINITY),
             );
             ui.end_row();
+
+            ui.label("Modifiers:");
+            ui.horizontal(|ui| {
+                ui.checkbox(&mut app.test_mod_alt, "Alt");
+                ui.checkbox(&mut app.test_mod_shift, "Shift");
+                ui.checkbox(&mut app.test_mod_ctrl, "Ctrl");
+            });
+            ui.end_row();
         });
 
     ui.add_space(14.0);
     ui.separator();
     ui.add_space(8.0);
+
+    let mut modifiers = Vec::new();
+    if app.test_mod_alt {
+        modifiers.push("alt".to_string());
+    }
+    if app.test_mod_shift {
+        modifiers.push("shift".to_string());
+    }
+    if app.test_mod_ctrl {
+        modifiers.push("ctrl".to_string());
+    }
 
     let ctx = SourceContext {
         foreground_process: if app.test_source.trim().is_empty() {
@@ -57,6 +76,7 @@ pub fn show(app: &mut BrowserRouterApp, ui: &mut egui::Ui) {
             Some(app.test_title.trim().to_string())
         },
         bundle_id: None,
+        modifiers,
         parent_process: None,
         ancestor_chain: vec![],
     };

@@ -64,7 +64,57 @@ fn process_matches_pattern(pattern: &str, process_name: &str) -> bool {
     false
 }
 
+pub fn normalize_modifier(raw: &str) -> Option<&'static str> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "shift" => Some("shift"),
+        "alt" | "option" | "opt" => Some("alt"),
+        "ctrl" | "control" => Some("ctrl"),
+        "cmd" | "command" | "meta" | "super" | "win" => Some("cmd"),
+        _ => None,
+    }
+}
+
+pub fn modifier_expr_matches(expr: &str, held: &[String]) -> bool {
+    let required: Vec<&'static str> = expr
+        .split('+')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .filter_map(normalize_modifier)
+        .collect();
+
+    if required.is_empty() {
+        return false;
+    }
+
+    // Ensure unknown tokens in the chord don't silently get ignored and match prematurely.
+    let raw_parts_count = expr
+        .split('+')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .count();
+    if required.len() != raw_parts_count {
+        return false;
+    }
+
+    let held_norm: Vec<&'static str> = held
+        .iter()
+        .filter_map(|m| normalize_modifier(m))
+        .collect();
+
+    required.iter().all(|req| held_norm.contains(req))
+}
+
 fn rule_matches(rule: &Rule, raw_url: &str, host: &str, ctx: &SourceContext) -> bool {
+    if !rule.modifiers.is_empty() {
+        let mod_ok = rule
+            .modifiers
+            .iter()
+            .any(|expr| modifier_expr_matches(expr, &ctx.modifiers));
+        if !mod_ok {
+            return false;
+        }
+    }
+
     if !rule.sources.is_empty() {
         let candidates = ctx.candidate_processes();
         let source_ok = rule
@@ -197,6 +247,7 @@ mod tests {
             window_titles: vec![],
             domains: vec![],
             urls: vec![],
+            modifiers: vec![],
             browser: BrowserTarget::Named("chrome".into()),
             extra_args: vec![],
         }]);
@@ -218,6 +269,7 @@ mod tests {
             window_titles: vec![],
             domains: vec![],
             urls: vec![],
+            modifiers: vec![],
             browser: BrowserTarget::Named("chrome".into()),
             extra_args: vec![],
         }]);
@@ -239,6 +291,7 @@ mod tests {
             window_titles: vec![],
             domains: vec!["*.atlassian.net".into()],
             urls: vec![],
+            modifiers: vec![],
             browser: BrowserTarget::Named("chrome".into()),
             extra_args: vec![],
         }]);
@@ -266,6 +319,7 @@ mod tests {
             window_titles: vec![],
             domains: vec!["*.atlassian.net".into()],
             urls: vec![],
+            modifiers: vec![],
             browser: BrowserTarget::Named("chrome".into()),
             extra_args: vec![],
         }]);
@@ -308,6 +362,7 @@ mod tests {
                 window_titles: vec!["* - Slack*".into()],
                 domains: vec![],
                 urls: vec![],
+                modifiers: vec![],
                 browser: BrowserTarget::Named("chrome".into()),
                 extra_args: vec![],
             },
@@ -317,6 +372,7 @@ mod tests {
                 window_titles: vec![],
                 domains: vec![],
                 urls: vec!["https://example.com/admin/*".into()],
+                modifiers: vec![],
                 browser: BrowserTarget::Named("chrome".into()),
                 extra_args: vec![],
             },
@@ -349,6 +405,7 @@ mod tests {
                 window_titles: vec![],
                 domains: vec![],
                 urls: vec![],
+                modifiers: vec![],
                 browser: BrowserTarget::Named("chrome".into()),
                 extra_args: vec!["--new-window".into()],
             },
@@ -358,6 +415,7 @@ mod tests {
                 window_titles: vec![],
                 domains: vec![],
                 urls: vec![],
+                modifiers: vec![],
                 browser: BrowserTarget::Named("firefox".into()),
                 extra_args: vec![],
             },
@@ -390,6 +448,7 @@ mod tests {
             window_titles: vec![],
             domains: vec![],
             urls: vec![],
+            modifiers: vec![],
             browser: BrowserTarget::Named("chrome".into()),
             extra_args: vec![],
         }]);
@@ -401,9 +460,143 @@ mod tests {
             window_titles: vec![],
             domains: vec![],
             urls: vec![],
+            modifiers: vec![],
             browser: BrowserTarget::Named("nonexistent".into()),
             extra_args: vec![],
         }]);
         assert!(unknown_browser.validate().is_err());
+    }
+
+    #[test]
+    fn modifier_override_beats_source_rule_when_held() {
+        let cfg = sample_config(vec![
+            Rule {
+                name: Some("Hold Alt -> Firefox".into()),
+                sources: vec![],
+                window_titles: vec![],
+                domains: vec![],
+                urls: vec![],
+                modifiers: vec!["alt".into()],
+                browser: BrowserTarget::Named("firefox".into()),
+                extra_args: vec![],
+            },
+            Rule {
+                name: Some("Slack to Chrome".into()),
+                sources: vec!["slack".into()],
+                window_titles: vec![],
+                domains: vec![],
+                urls: vec![],
+                modifiers: vec![],
+                browser: BrowserTarget::Named("chrome".into()),
+                extra_args: vec![],
+            },
+        ]);
+
+        assert!(cfg.validate().is_ok());
+
+        let normal_click = SourceContext {
+            foreground_process: Some("Slack.exe".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            route(&cfg, "https://example.com", &normal_click)
+                .unwrap()
+                .matched_rule,
+            "Slack to Chrome"
+        );
+
+        let alt_click = SourceContext {
+            foreground_process: Some("Slack.exe".into()),
+            modifiers: vec!["alt".into()],
+            ..Default::default()
+        };
+        assert_eq!(
+            route(&cfg, "https://example.com", &alt_click)
+                .unwrap()
+                .matched_rule,
+            "Hold Alt -> Firefox"
+        );
+    }
+
+    #[test]
+    fn modifier_chords_aliases_and_or_lists() {
+        assert!(modifier_expr_matches("option", &["alt".into()]));
+        assert!(modifier_expr_matches("control", &["ctrl".into()]));
+        assert!(modifier_expr_matches(
+            "ctrl+shift",
+            &["shift".into(), "ctrl".into()]
+        ));
+        assert!(!modifier_expr_matches("ctrl+shift", &["ctrl".into()]));
+        assert!(!modifier_expr_matches("ctrl+unknown", &["ctrl".into()]));
+
+        let cfg = sample_config(vec![Rule {
+            name: Some("Alt or Shift".into()),
+            sources: vec![],
+            window_titles: vec![],
+            domains: vec![],
+            urls: vec![],
+            modifiers: vec!["alt".into(), "shift".into()],
+            browser: BrowserTarget::Named("chrome".into()),
+            extra_args: vec![],
+        }]);
+
+        let shift_ctx = SourceContext {
+            modifiers: vec!["shift".into()],
+            ..Default::default()
+        };
+        assert_eq!(
+            route(&cfg, "https://example.com", &shift_ctx)
+                .unwrap()
+                .matched_rule,
+            "Alt or Shift"
+        );
+    }
+
+    #[test]
+    fn compound_source_and_modifier_rule() {
+        let cfg = sample_config(vec![Rule {
+            name: Some("Claude + Alt".into()),
+            sources: vec!["claude".into()],
+            window_titles: vec![],
+            domains: vec![],
+            urls: vec![],
+            modifiers: vec!["alt".into()],
+            browser: BrowserTarget::Named("firefox".into()),
+            extra_args: vec![],
+        }]);
+
+        let claude_only = SourceContext {
+            foreground_process: Some("claude.exe".into()),
+            ..Default::default()
+        };
+        let alt_other = SourceContext {
+            foreground_process: Some("discord.exe".into()),
+            modifiers: vec!["alt".into()],
+            ..Default::default()
+        };
+        let claude_alt = SourceContext {
+            foreground_process: Some("claude.exe".into()),
+            modifiers: vec!["alt".into()],
+            ..Default::default()
+        };
+
+        assert_eq!(
+            route(&cfg, "https://example.com", &claude_only)
+                .unwrap()
+                .matched_rule,
+            "default"
+        );
+        assert_eq!(
+            route(&cfg, "https://example.com", &alt_other)
+                .unwrap()
+                .matched_rule,
+            "default"
+        );
+        assert_eq!(
+            route(&cfg, "https://example.com", &claude_alt)
+                .unwrap()
+                .matched_rule,
+            "Claude + Alt"
+        );
     }
 }

@@ -20,6 +20,7 @@ Follow this workflow whenever a user wants `browser-router` installed and config
    - Fallback `default` browser (and profile if Chrome).
    - Source-app rules (e.g., `slack`, `ms-teams`, `outlook`, or macOS bundle IDs like `com.tinyspeck.slackmacgap`) and/or domain wildcards (e.g., `*.atlassian.net`).
    - Any compound rules combining source app + domain/URL pattern.
+   - Optional keyboard modifier-key overrides on Windows/macOS (`alt`, `shift`, `ctrl`, `cmd`, or chords like `ctrl+shift`; warn that apps like Slack may intercept `Alt+Click`).
 
 3. **Install the binaries to a permanent folder**
    - Prefer downloading the platform archive from the latest GitHub Release (`https://github.com/ElliotCLawrence/browser-router/releases/latest`), or build from source (`cargo test --workspace --locked && cargo build --workspace --release --locked`).

@@ -5,6 +5,7 @@ pub struct SourceContext {
     pub foreground_process: Option<String>,
     pub foreground_window_title: Option<String>,
     pub bundle_id: Option<String>,
+    pub modifiers: Vec<String>,
     pub parent_process: Option<String>,
     pub ancestor_chain: Vec<String>,
 }
@@ -171,6 +172,9 @@ pub fn detect_source() -> SourceContext {
         OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
         PROCESS_QUERY_LIMITED_INFORMATION,
     };
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        GetAsyncKeyState, VK_CONTROL, VK_MENU, VK_SHIFT,
+    };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId,
     };
@@ -243,9 +247,20 @@ pub fn detect_source() -> SourceContext {
 
     let mut ctx = SourceContext::default();
 
-    // Capture foreground window FIRST so we read the active app immediately on startup.
+    // Capture foreground window AND held modifier keys FIRST so we read the active app
+    // and key state immediately on startup.
     let mut fg_pid = 0u32;
     unsafe {
+        if GetAsyncKeyState(VK_SHIFT as i32) < 0 {
+            ctx.modifiers.push("shift".to_string());
+        }
+        if GetAsyncKeyState(VK_CONTROL as i32) < 0 {
+            ctx.modifiers.push("ctrl".to_string());
+        }
+        if GetAsyncKeyState(VK_MENU as i32) < 0 {
+            ctx.modifiers.push("alt".to_string());
+        }
+
         let hwnd = GetForegroundWindow();
         if !hwnd.is_null() {
             GetWindowThreadProcessId(hwnd, &mut fg_pid);
@@ -384,6 +399,25 @@ pub fn detect_source() -> SourceContext {
     use std::process::Command;
 
     let mut ctx = SourceContext::default();
+
+    // Capture currently held modifier flags globally via NSEvent.modifierFlags.
+    unsafe {
+        if let Some(cls) = objc2::runtime::AnyClass::get(c"NSEvent") {
+            let flags: usize = objc2::msg_send![cls, modifierFlags];
+            if (flags & (1 << 17)) != 0 {
+                ctx.modifiers.push("shift".to_string());
+            }
+            if (flags & (1 << 18)) != 0 {
+                ctx.modifiers.push("ctrl".to_string());
+            }
+            if (flags & (1 << 19)) != 0 {
+                ctx.modifiers.push("alt".to_string());
+            }
+            if (flags & (1 << 20)) != 0 {
+                ctx.modifiers.push("cmd".to_string());
+            }
+        }
+    }
 
     let workspace = NSWorkspace::sharedWorkspace();
     if let Some(frontmost) = workspace.frontmostApplication() {

@@ -54,6 +54,7 @@ pub fn show(app: &mut BrowserRouterApp, ui: &mut egui::Ui) {
                         window_titles: vec![],
                         domains: vec![],
                         urls: vec![],
+                        modifiers: vec![],
                         browser: app.first_browser_target(),
                         extra_args: vec![],
                     };
@@ -103,6 +104,9 @@ pub fn show(app: &mut BrowserRouterApp, ui: &mut egui::Ui) {
                     }
                     if !rule.urls.is_empty() {
                         summary_parts.push(format!("url: {}", rule.urls.join("|")));
+                    }
+                    if !rule.modifiers.is_empty() {
+                        summary_parts.push(format!("mod: {}", rule.modifiers.join("|")));
                     }
                     let summary = if summary_parts.is_empty() {
                         "⚠ Needs at least one condition".to_string()
@@ -314,6 +318,21 @@ pub fn show(app: &mut BrowserRouterApp, ui: &mut egui::Ui) {
                 }
                 ui.end_row();
 
+                ui.label("Modifiers:");
+                let mut buf = format_list_csv(&rule.modifiers);
+                if ui
+                    .add(
+                        egui::TextEdit::singleline(&mut buf)
+                            .hint_text("alt, shift, ctrl+shift")
+                            .desired_width(f32::INFINITY),
+                    )
+                    .changed()
+                {
+                    rule.modifiers = parse_list_csv(&buf);
+                    changed = true;
+                }
+                ui.end_row();
+
                 ui.label("Extra CLI args:");
                 let mut buf = crate::join_args_simple(&rule.extra_args);
                 if ui
@@ -337,13 +356,14 @@ pub fn show(app: &mut BrowserRouterApp, ui: &mut egui::Ui) {
         let has_condition = !rule.sources.is_empty()
             || !rule.domains.is_empty()
             || !rule.window_titles.is_empty()
-            || !rule.urls.is_empty();
+            || !rule.urls.is_empty()
+            || !rule.modifiers.is_empty();
 
         right.add_space(12.0);
         if !has_condition {
             right.label(
                 egui::RichText::new(
-                    "⚠ Add at least one condition (Sources, Domains, Window titles, or Full URLs) before saving.",
+                    "⚠ Add at least one condition (Sources, Domains, Window titles, Full URLs, or Modifiers) before saving.",
                 )
                 .color(egui::Color32::from_rgb(220, 38, 38)),
             );

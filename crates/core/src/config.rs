@@ -41,6 +41,8 @@ pub struct Rule {
     #[serde(default)]
     pub urls: Vec<String>,
     pub browser: BrowserTarget,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub modifiers: Vec<String>,
     #[serde(default)]
     pub extra_args: Vec<String>,
 }
@@ -67,11 +69,12 @@ impl Config {
             let has_condition = !rule.sources.is_empty()
                 || !rule.window_titles.is_empty()
                 || !rule.domains.is_empty()
-                || !rule.urls.is_empty();
+                || !rule.urls.is_empty()
+                || !rule.modifiers.is_empty();
 
             if !has_condition {
                 return Err(format!(
-                    "{label} has no match conditions (specify at least one of: sources, window_titles, domains, urls)"
+                    "{label} has no match conditions (specify at least one of: sources, window_titles, domains, urls, modifiers)"
                 ));
             }
 
@@ -473,6 +476,7 @@ mod tests {
                 window_titles: vec![],
                 domains: vec!["*.atlassian.net".to_string()],
                 urls: vec![],
+                modifiers: vec![],
                 browser: BrowserTarget::Named("chrome".to_string()),
                 extra_args: vec![],
             }],

@@ -7,6 +7,7 @@ pub struct LogEntry {
     pub rule: String,
     pub fg: String,
     pub parent: String,
+    pub mods: String,
     pub title: String,
     pub url: String,
     pub exec: String,
@@ -27,6 +28,7 @@ fn extract_quoted_field(line: &str, key: &str) -> String {
             if after.is_empty()
                 || after.starts_with(" fg=\"")
                 || after.starts_with(" parent=\"")
+                || after.starts_with(" mods=\"")
                 || after.starts_with(" title=\"")
                 || after.starts_with(" url=\"")
                 || after.starts_with(" exec=\"")
@@ -64,6 +66,7 @@ pub fn parse_log_line(line: &str) -> Option<LogEntry> {
             rule: "ERROR".to_string(),
             fg: String::new(),
             parent: String::new(),
+            mods: String::new(),
             title: String::new(),
             url: String::new(),
             exec: String::new(),
@@ -77,6 +80,7 @@ pub fn parse_log_line(line: &str) -> Option<LogEntry> {
         rule: extract_quoted_field(body, "rule"),
         fg: extract_quoted_field(body, "fg"),
         parent: extract_quoted_field(body, "parent"),
+        mods: extract_quoted_field(body, "mods"),
         title: extract_quoted_field(body, "title"),
         url: extract_quoted_field(body, "url"),
         exec: extract_quoted_field(body, "exec"),

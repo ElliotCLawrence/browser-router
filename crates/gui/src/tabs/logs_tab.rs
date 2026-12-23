@@ -118,6 +118,7 @@ pub fn show(app: &mut BrowserRouterApp, ui: &mut egui::Ui) {
                                                     window_titles: vec![],
                                                     domains: vec![host_clean],
                                                     urls: vec![],
+                                                    modifiers: vec![],
                                                     browser: app.first_browser_target(),
                                                     extra_args: vec![],
                                                 });
@@ -137,6 +138,7 @@ pub fn show(app: &mut BrowserRouterApp, ui: &mut egui::Ui) {
                                             window_titles: vec![],
                                             domains: vec![],
                                             urls: vec![],
+                                            modifiers: vec![],
                                             browser: app.first_browser_target(),
                                             extra_args: vec![],
                                         });

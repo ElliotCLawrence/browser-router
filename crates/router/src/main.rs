@@ -69,7 +69,7 @@ fn print_usage() {
     println!("  browser-router --unregister");
     println!("  browser-router --init-config [path] [--force]");
     println!("  browser-router --show-context");
-    println!("  browser-router --test-url <url> [--source <proc>] [--title <title>] [--config <path>]");
+    println!("  browser-router --test-url <url> [--source <proc>] [--title <title>] [--modifier <mods>] [--config <path>]");
     println!("  browser-router --version");
     println!("  browser-router --help");
 }
@@ -200,6 +200,14 @@ fn run_show_context() {
         ctx.parent_process.as_deref().unwrap_or("<none>")
     );
     println!(
+        "Modifiers:               {}",
+        if ctx.modifiers.is_empty() {
+            "<none>".to_string()
+        } else {
+            ctx.modifiers.join("+")
+        }
+    );
+    println!(
         "Candidate processes:     {}",
         if ctx.candidate_processes().is_empty() {
             "<none>".to_string()
@@ -221,6 +229,7 @@ fn run_test_url(args: &[String]) -> Result<(), String> {
     let mut url: Option<String> = None;
     let mut source_override: Option<String> = None;
     let mut title_override: Option<String> = None;
+    let mut modifiers_override: Option<Vec<String>> = None;
     let mut config_override: Option<PathBuf> = None;
 
     let mut i = 1usize;
@@ -228,6 +237,18 @@ fn run_test_url(args: &[String]) -> Result<(), String> {
         match args[i].as_str() {
             "--source" => source_override = Some(next_flag_value(args, &mut i, "--source")?),
             "--title" => title_override = Some(next_flag_value(args, &mut i, "--title")?),
+            "--modifier" | "--modifiers" => {
+                let raw = next_flag_value(args, &mut i, "--modifier")?;
+                let parsed: Vec<String> = raw
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string)
+                    .collect();
+                modifiers_override
+                    .get_or_insert_with(Vec::new)
+                    .extend(parsed);
+            }
             "--config" => {
                 config_override = Some(PathBuf::from(next_flag_value(args, &mut i, "--config")?));
             }
@@ -257,15 +278,23 @@ fn run_test_url(args: &[String]) -> Result<(), String> {
     if let Some(title) = title_override {
         ctx.foreground_window_title = Some(title);
     }
+    if let Some(mods) = modifiers_override {
+        ctx.modifiers = mods;
+    }
 
     let resolved = matcher::route(&cfg, &url, &ctx)?;
     println!("Config:       {}", cfg_path.display());
     println!("URL:          {url}");
     println!(
-        "Source:       fg={}, bundle={}, parent={}, title={}",
+        "Source:       fg={}, bundle={}, parent={}, mods={}, title={}",
         ctx.foreground_process.as_deref().unwrap_or("<none>"),
         ctx.bundle_id.as_deref().unwrap_or("<none>"),
         ctx.parent_process.as_deref().unwrap_or("<none>"),
+        if ctx.modifiers.is_empty() {
+            "<none>".to_string()
+        } else {
+            ctx.modifiers.join("+")
+        },
         ctx.foreground_window_title.as_deref().unwrap_or("<none>"),
     );
     println!("Matched rule: {}", resolved.matched_rule);
@@ -288,13 +317,14 @@ pub(crate) fn route_and_spawn(
             log_file,
             &cfg_path,
             &format!(
-                "rule=\"{}\" fg=\"{}\" parent=\"{}\" title=\"{}\" url=\"{}\" exec=\"{}\" args={:?}",
+                "rule=\"{}\" fg=\"{}\" parent=\"{}\" mods=\"{}\" title=\"{}\" url=\"{}\" exec=\"{}\" args={:?}",
                 resolved.matched_rule,
                 ctx.foreground_process
                     .as_deref()
                     .or(ctx.bundle_id.as_deref())
                     .unwrap_or(""),
                 ctx.parent_process.as_deref().unwrap_or(""),
+                ctx.modifiers.join("+"),
                 ctx.foreground_window_title.as_deref().unwrap_or(""),
                 url,
                 resolved.executable,
