@@ -18,6 +18,7 @@ pub fn render_linux_desktop_entry(exe_path: &str) -> String {
          Name=Browser Router\n\
          Comment=Routes HTTP/HTTPS links by source application and URL rules.\n\
          Exec=\"{escaped}\" %u\n\
+         Icon=browser-router\n\
          Terminal=false\n\
          NoDisplay=true\n\
          Categories=Network;WebBrowser;\n\
@@ -39,6 +40,8 @@ pub fn render_macos_info_plist(version: &str) -> String {
   <string>com.elliotclawrence.browser-router</string>
   <key>CFBundleExecutable</key>
   <string>browser-router</string>
+  <key>CFBundleIconFile</key>
+  <string>AppIcon</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
@@ -254,20 +257,30 @@ pub fn unregister() -> Result<(), String> {
 }
 
 #[cfg(target_os = "linux")]
-fn linux_apps_dir() -> Result<std::path::PathBuf, String> {
+fn linux_data_home() -> Result<std::path::PathBuf, String> {
     if let Some(xdg) = std::env::var_os("XDG_DATA_HOME") {
         if !xdg.is_empty() {
-            return Ok(std::path::PathBuf::from(xdg).join("applications"));
+            return Ok(std::path::PathBuf::from(xdg));
         }
     }
     std::env::var_os("HOME")
-        .map(|h| {
-            std::path::PathBuf::from(h)
-                .join(".local")
-                .join("share")
-                .join("applications")
-        })
+        .map(|h| std::path::PathBuf::from(h).join(".local").join("share"))
         .ok_or_else(|| "Could not determine HOME directory".to_string())
+}
+
+#[cfg(target_os = "linux")]
+fn linux_apps_dir() -> Result<std::path::PathBuf, String> {
+    Ok(linux_data_home()?.join("applications"))
+}
+
+#[cfg(target_os = "linux")]
+fn linux_icon_path() -> Result<std::path::PathBuf, String> {
+    Ok(linux_data_home()?
+        .join("icons")
+        .join("hicolor")
+        .join("256x256")
+        .join("apps")
+        .join("browser-router.png"))
 }
 
 #[cfg(target_os = "linux")]
@@ -283,6 +296,12 @@ pub fn register_exe(exe: &Path) -> Result<String, String> {
     let apps_dir = linux_apps_dir()?;
     fs::create_dir_all(&apps_dir)
         .map_err(|e| format!("Failed to create '{}': {e}", apps_dir.display()))?;
+
+    let icon_path = linux_icon_path()?;
+    if let Some(icon_dir) = icon_path.parent() {
+        let _ = fs::create_dir_all(icon_dir);
+    }
+    let _ = fs::write(&icon_path, include_bytes!("../../../assets/icon.png"));
 
     let desktop_file = apps_dir.join("browser-router.desktop");
     fs::write(&desktop_file, render_linux_desktop_entry(&exe_path))
@@ -370,6 +389,9 @@ pub fn unregister() -> Result<(), String> {
             return Err(format!("Failed to remove '{}': {e}", desktop_file.display()));
         }
     }
+    if let Ok(icon_path) = linux_icon_path() {
+        let _ = fs::remove_file(icon_path);
+    }
     let _ = Command::new("update-desktop-database").arg(&apps_dir).status();
     Ok(())
 }
@@ -408,6 +430,15 @@ pub fn register_exe(exe: &Path) -> Result<String, String> {
     let plist_path = contents_dir.join("Info.plist");
     fs::write(&plist_path, render_macos_info_plist(env!("CARGO_PKG_VERSION")))
         .map_err(|e| format!("Failed to write '{}': {e}", plist_path.display()))?;
+
+    let resources_dir = contents_dir.join("Resources");
+    fs::create_dir_all(&resources_dir)
+        .map_err(|e| format!("Failed to create '{}': {e}", resources_dir.display()))?;
+    fs::write(
+        resources_dir.join("AppIcon.icns"),
+        include_bytes!("../../../assets/icon.icns"),
+    )
+    .map_err(|e| format!("Failed to write AppIcon.icns: {e}"))?;
 
     let dest_exe = macos_dir.join("browser-router");
     let src_canon = exe.canonicalize().unwrap_or_else(|_| exe.to_path_buf());
@@ -506,6 +537,7 @@ mod tests {
         let entry = render_linux_desktop_entry("/home/alex/.local/bin/browser-router");
         assert!(entry.contains("[Desktop Entry]"));
         assert!(entry.contains("Exec=\"/home/alex/.local/bin/browser-router\" %u"));
+        assert!(entry.contains("Icon=browser-router"));
         assert!(entry.contains("MimeType=x-scheme-handler/http;x-scheme-handler/https;"));
         assert!(entry.contains("NoDisplay=true"));
     }
@@ -515,6 +547,8 @@ mod tests {
         let plist = render_macos_info_plist("0.2.0");
         assert!(plist.contains("<string>com.elliotclawrence.browser-router</string>"));
         assert!(plist.contains("<string>browser-router</string>"));
+        assert!(plist.contains("<key>CFBundleIconFile</key>"));
+        assert!(plist.contains("<string>AppIcon</string>"));
         assert!(plist.contains("<key>LSUIElement</key>"));
         assert!(plist.contains("<string>http</string>"));
         assert!(plist.contains("<string>https</string>"));

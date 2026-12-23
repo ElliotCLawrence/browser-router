@@ -1,47 +1,52 @@
+use crate::theme::{
+    card_frame, danger_button, muted_label, primary_button, section_header, status_dot_label,
+    ThemeTokens, SPACE_MD, SPACE_SM,
+};
 use crate::BrowserRouterApp;
 use browser_router_core::registry;
 use eframe::egui;
 use std::path::PathBuf;
 
-pub fn show(app: &mut BrowserRouterApp, ui: &mut egui::Ui) {
+pub fn show(app: &mut BrowserRouterApp, ui: &mut egui::Ui, t: ThemeTokens) {
     let config_tip = if cfg!(windows) {
-        r"Tip: Keep rules.json in the same folder as browser-router.exe (typically %LOCALAPPDATA%\BrowserRouter)."
+        r"Keep rules.json in the same folder as browser-router.exe (typically %LOCALAPPDATA%\BrowserRouter)."
     } else if cfg!(target_os = "macos") {
-        "Tip: Store rules.json in ~/Library/Application Support/BrowserRouter/rules.json."
+        "Store rules.json in ~/Library/Application Support/BrowserRouter/rules.json."
     } else {
-        "Tip: Store rules.json in ~/.config/browser-router/rules.json."
+        "Store rules.json in ~/.config/browser-router/rules.json."
     };
 
-    ui.group(|ui| {
-        ui.label(egui::RichText::new("Active Config File").strong());
+    card_frame(t).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        section_header(ui, t, "Active Config File", config_tip);
+        ui.add_space(SPACE_SM);
         ui.horizontal(|ui| {
             ui.add(
                 egui::TextEdit::singleline(&mut app.config_path_input)
-                    .desired_width((ui.available_width() - 120.0).max(200.0)),
+                    .desired_width((ui.available_width() - 130.0).max(200.0)),
             );
             if ui.button("Load / Switch").clicked() {
                 let target = PathBuf::from(app.config_path_input.trim());
                 app.load_from_path(target);
             }
         });
-        ui.label(egui::RichText::new(config_tip).weak().small());
     });
 
-    ui.add_space(10.0);
+    ui.add_space(SPACE_MD);
 
     let (heading, reg_label, settings_label, note, status_ok, register_btn) = if cfg!(windows) {
         (
             "Windows Default Browser Registration (HKCU)",
-            "● Registered in HKEY_CURRENT_USER",
+            "Registered in HKEY_CURRENT_USER",
             "Open Windows Default Apps",
-            "No admin rights needed. Windows blocks silent changes to the UserChoice hash, so after registering, select Browser Router once for HTTP and HTTPS in Settings → Apps → Default apps.",
+            "No admin rights needed. Windows protects the UserChoice hash, so after registering, select Browser Router once for HTTP and HTTPS in Settings → Apps → Default apps.",
             "Now open Windows Default Apps and choose Browser Router for HTTP and HTTPS.",
-            "Register Browser Router (HKCU)",
+            "Register Browser Router",
         )
     } else if cfg!(target_os = "macos") {
         (
             "macOS Default Browser Registration (BrowserRouter.app)",
-            "● Registered BrowserRouter.app",
+            "Registered BrowserRouter.app",
             "Open System Settings",
             "Creates ~/Applications/BrowserRouter.app (LSUIElement background bundle) and registers it with Launch Services. Then select Browser Router in System Settings → Desktop & Dock → Default web browser.",
             "Now open System Settings → Desktop & Dock → Default web browser and pick Browser Router.",
@@ -50,7 +55,7 @@ pub fn show(app: &mut BrowserRouterApp, ui: &mut egui::Ui) {
     } else {
         (
             "Linux Default Browser Registration (XDG .desktop)",
-            "● Installed browser-router.desktop",
+            "Installed browser-router.desktop",
             "Open Default Apps Settings",
             "Writes ~/.local/share/applications/browser-router.desktop and registers http/https handlers via xdg-settings and xdg-mime (no root required).",
             "Registered browser-router.desktop and updated XDG default browser handlers.",
@@ -66,31 +71,26 @@ pub fn show(app: &mut BrowserRouterApp, ui: &mut egui::Ui) {
         "~/.local/bin/browser-router"
     };
 
-    ui.group(|ui| {
-        ui.label(egui::RichText::new(heading).strong());
-        ui.add_space(4.0);
+    card_frame(t).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal_wrapped(|ui| {
+            section_header(ui, t, heading, "");
+            if app.registered_cmd.is_some() {
+                status_dot_label(ui, t, reg_label, t.success);
+            } else {
+                status_dot_label(ui, t, "Not registered yet", t.warning);
+            }
+        });
 
-        match &app.registered_cmd {
-            Some(cmd) => {
-                ui.label(
-                    egui::RichText::new(reg_label)
-                        .color(egui::Color32::from_rgb(22, 163, 74))
-                        .strong(),
-                );
-                ui.monospace(cmd);
-            }
-            None => {
-                ui.label(
-                    egui::RichText::new("○ Not registered yet")
-                        .color(egui::Color32::from_rgb(217, 119, 6))
-                        .strong(),
-                );
-            }
+        if let Some(ref cmd) = app.registered_cmd {
+            ui.add_space(SPACE_SM);
+            muted_label(ui, t, "Registered command:");
+            ui.monospace(cmd);
         }
 
-        ui.add_space(8.0);
+        ui.add_space(SPACE_MD);
         ui.horizontal(|ui| {
-            ui.label("Router executable:");
+            muted_label(ui, t, "Router executable:");
             ui.add(
                 egui::TextEdit::singleline(&mut app.router_exe_input)
                     .hint_text(exe_hint)
@@ -98,9 +98,9 @@ pub fn show(app: &mut BrowserRouterApp, ui: &mut egui::Ui) {
             );
         });
 
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            if ui.button(register_btn).clicked() {
+        ui.add_space(SPACE_MD);
+        ui.horizontal_wrapped(|ui| {
+            if primary_button(ui, t, register_btn).clicked() {
                 let path = PathBuf::from(app.router_exe_input.trim());
                 match registry::register_exe(&path) {
                     Ok(registered_path) => {
@@ -117,12 +117,7 @@ pub fn show(app: &mut BrowserRouterApp, ui: &mut egui::Ui) {
                 }
             }
 
-            if ui
-                .button(
-                    egui::RichText::new("Unregister").color(egui::Color32::from_rgb(220, 38, 38)),
-                )
-                .clicked()
-            {
+            if danger_button(ui, t, "Unregister").clicked() {
                 match registry::unregister() {
                     Ok(()) => {
                         app.refresh_registration();
@@ -133,7 +128,7 @@ pub fn show(app: &mut BrowserRouterApp, ui: &mut egui::Ui) {
             }
         });
 
-        ui.add_space(6.0);
-        ui.label(egui::RichText::new(note).weak().small());
+        ui.add_space(SPACE_SM);
+        muted_label(ui, t, note);
     });
 }

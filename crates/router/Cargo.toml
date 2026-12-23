@@ -20,3 +20,6 @@ windows-sys = { version = "0.59", features = ["Win32_System_Console"] }
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", features = ["NSArray", "NSNotification", "NSObject", "NSString", "NSURL"] }
 objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSResponder"] }
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"

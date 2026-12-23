@@ -40,6 +40,10 @@ Download the archive for your platform from [Releases](https://github.com/Elliot
 
 Extract to a permanent folder, copy/rename `rules.example.json` to `rules.json` (or launch `browser-router-gui` to generate it), and run `browser-router --register --open-settings`.
 
+> **Note on OS security prompts:** Prebuilt releases are compiled transparently by GitHub Actions (with checksums in `SHA256SUMS.txt`), but are not code-signed with a paid developer certificate.
+> - **Windows:** SmartScreen may show *"Windows protected your PC"* on first run — click **More info → Run anyway**.
+> - **macOS:** Gatekeeper may block unsigned downloads — clear the quarantine attribute with `xattr -dr com.apple.quarantine /path/to/extracted/folder` (or build locally from source below).
+
 ### Option C: Build from Source
 
 Requires Rust (plus GUI dev libs on Linux: `libasound2-dev libgtk-3-dev libssl-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev`):
